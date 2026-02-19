@@ -655,20 +655,20 @@ function HomePage({ rates, mode, onSelectSale, onNavigateToProducts, onAddSale, 
         <h3>Centro de Control</h3>
       </div>
 
-      <div className="action-grid">
-        <button className="action-item" onClick={onAddSale}>
+      <div className="action-grid fade-in-section">
+        <button className="action-item" onClick={onAddSale} style={{ animationDelay: '0.1s' }}>
           <div className="action-icon icon-blue"><IconClipboard /></div>
           <span className="action-label">Nueva Venta</span>
         </button>
-        <button className="action-item" onClick={onAddClient}>
+        <button className="action-item" onClick={onAddClient} style={{ animationDelay: '0.2s' }}>
           <div className="action-icon icon-orange"><IconUser /></div>
           <span className="action-label">Nuevo Cliente</span>
         </button>
-        <button className="action-item" onClick={onAddProduct}>
+        <button className="action-item" onClick={onAddProduct} style={{ animationDelay: '0.3s' }}>
           <div className="action-icon icon-emerald"><IconPackage /></div>
           <span className="action-label">Producto</span>
         </button>
-        <button className="action-item">
+        <button className="action-item" style={{ animationDelay: '0.4s' }}>
           <div className="action-icon icon-amber"><IconBarChart /></div>
           <span className="action-label">Métricas</span>
         </button>
@@ -905,12 +905,25 @@ function ProfilePage({ rates, mode, onNavigateToProducts }: { rates: ExchangeRat
     <div className="fade-in">
       <div className="premium-card">
         <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-          <div style={{ width: 64, height: 64, borderRadius: 20, background: 'var(--amber-500)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, fontWeight: 900, boxShadow: '0 10px 20px rgba(245, 158, 11, 0.3)' }}>
+          <div style={{
+            width: 72,
+            height: 72,
+            borderRadius: 24,
+            background: 'var(--grad-sunset)',
+            color: 'white',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 28,
+            fontWeight: 900,
+            boxShadow: '0 10px 25px rgba(255, 136, 17, 0.4)',
+            animation: 'float 4s infinite alternate ease-in-out'
+          }}>
             {OWNER.initials}
           </div>
           <div>
-            <h2 className="premium-card__name" style={{ fontSize: 20 }}>{OWNER.name}</h2>
-            <p className="premium-card__greeting" style={{ opacity: 0.8, fontSize: 13 }}>Socio Fundador • CEO</p>
+            <h2 className="premium-card__name" style={{ fontSize: 24 }}>{OWNER.name}</h2>
+            <p className="premium-card__greeting" style={{ opacity: 0.9, fontSize: 13, letterSpacing: 0.5 }}>Socio Fundador • CEO</p>
           </div>
         </div>
 
@@ -952,15 +965,41 @@ function ProfilePage({ rates, mode, onNavigateToProducts }: { rates: ExchangeRat
       </div>
 
       <div className="section" style={{ marginTop: 8 }}>
-        <div style={{ background: 'var(--slate-50)', borderRadius: 20, padding: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--slate-400)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 }}>Información del Sistema</div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 13, color: 'var(--slate-600)' }}>Versión</span>
-            <span style={{ fontSize: 13, fontWeight: 700 }}>{APP_CONFIG.version} (Premium)</span>
+        <div style={{
+          background: 'rgba(255, 255, 255, 0.6)',
+          backdropFilter: 'blur(10px)',
+          borderRadius: 'var(--radius-md)',
+          padding: 20,
+          border: '1px solid var(--glass-border)',
+          boxShadow: 'var(--shadow-warm)'
+        }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconTrendingUp /> Calculadora de Divisas
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 13, color: 'var(--slate-600)' }}>Última Tasa BCV</span>
-            <span style={{ fontSize: 13, fontWeight: 700 }}>{rates?.bcv.toFixed(2)} VES</span>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 14, color: 'var(--primary)', fontWeight: 500 }}>Tasa BCV</span>
+              <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--accent)' }}>{rates?.bcv.toFixed(2)} VES</span>
+            </div>
+            <div style={{ height: 1, background: 'rgba(0,0,0,0.05)' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 14, color: 'var(--primary)', fontWeight: 500 }}>Tasa Paralelo</span>
+              <span style={{ fontSize: 15, fontWeight: 800, color: '#d97706' }}>{rates?.paralelo.toFixed(2)} VES</span>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid rgba(0,0,0,0.05)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Versión App</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)' }}>{APP_CONFIG.version} (Premium)</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Soporte Técnico</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--mint)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <span style={{ width: 6, height: 6, background: 'var(--mint)', borderRadius: '50%' }}></span> En línea
+              </span>
+            </div>
           </div>
         </div>
       </div>
