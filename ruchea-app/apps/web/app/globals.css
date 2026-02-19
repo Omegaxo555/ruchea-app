@@ -60,15 +60,22 @@ body {
   background-color: var(--bg-main);
   color: var(--primary);
   line-height: 1.6;
+  overflow: hidden;
+  /* Prevent body scroll */
+  width: 100%;
+  height: 100%;
 }
 
 .app-container {
   max-width: 480px;
   margin: 0 auto;
-  min-height: 100vh;
+  height: 100vh;
   background: var(--cream);
   position: relative;
   box-shadow: 0 0 100px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 ::-webkit-scrollbar {
@@ -681,18 +688,40 @@ body {
   background: var(--grad-sunset);
   color: white;
   border: none;
-  padding: 6px 14px;
-  border-radius: 12px;
+  padding: 8px 18px;
+  border-radius: 30px;
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.8px;
   cursor: pointer;
-  box-shadow: 0 4px 10px rgba(255, 136, 17, 0.2);
-  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: var(--shadow-warm);
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.section-title__action:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px rgba(255, 136, 17, 0.3);
 }
 
 .section-title__action:active {
-  transform: scale(0.95);
-  filter: brightness(1.1);
+  transform: translateY(0) scale(0.95);
+}
+
+/* Main Content Padding for Bottom Nav */
+.main-content {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 120px;
+  /* Safe space for the FAB and Nav */
+  -webkit-overflow-scrolling: touch;
+}
+
+
+/* Better Scroll performance */
+html {
+  scroll-behavior: smooth;
 }
