@@ -1062,12 +1062,12 @@ export default function Home() {
             {showNotifications ? "Notificaciones" : formView !== 'none' ? "Gestión" : activeTab === "home" ? "RUCHEA" : pageTitle[activeTab]}
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button className="icon-btn" onClick={() => setShowNotifications(true)}>
-            <IconBell />
-            {unreadCount > 0 && <div style={{ position: 'absolute', top: 8, right: 8, width: 8, height: 8, background: 'var(--accent)', borderRadius: '50%', border: '2px solid white' }} />}
+        <div className="header-actions">
+          <button className={`icon-btn ${showNotifications ? 'icon-btn--active' : ''}`} onClick={() => setShowNotifications(true)}>
+            <IconBell size={22} />
+            {unreadCount > 0 && <div className="notification-badge">{unreadCount}</div>}
           </button>
-          <button className="card-avatar" style={{ width: 34, height: 34, fontSize: 12 }} onClick={() => { setActiveTab("profile"); setFormView("none"); setShowNotifications(false); }}>
+          <button className="profile-btn" onClick={() => { setActiveTab("profile"); setFormView("none"); setShowNotifications(false); }}>
             {OWNER.initials}
           </button>
         </div>
