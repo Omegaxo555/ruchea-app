@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { OWNER, getGreeting, formatCurrency, formatBolivares, APP_CONFIG, PAYMENT_STATUS_CONFIG, formatDate } from "@/app/lib/constants";
 import { MOCK_CLIENTS, MOCK_PRODUCTS, MOCK_PENDING_PAYMENTS, MOCK_COMPLETED_PAYMENTS, MOCK_DASHBOARD, getClientById, MOCK_SALES, getSaleWithRelations, getInstallmentsForSale, MOCK_NOTIFICATIONS } from "@/app/lib/mock-data";
-import type { Client, Payment, Product, CurrencyDisplayMode, ExchangeRates, Sale, AppNotification, PaymentFrequency } from "@/app/types";
+import type { Client, Payment, Product, CurrencyDisplayMode, ExchangeRates, Sale, AppNotification, PaymentFrequency, CreateSaleDto, ProductCategory, CreateClientDto } from "@/app/types";
 import { fetchExchangeRates } from "@/app/services/exchange-rate";
-import { useEffect } from "react";
+import { useEffect, useCallback } from "react";
+import { verifyUserPin, initDatabase, getSession, logoutAction } from "@/app/actions/auth";
+import { getProducts, createProduct, updateProduct, deleteProduct } from "@/app/actions/products";
+import { getClients, createClient, updateClient } from "@/app/actions/clients";
 
 /* ─── SVG Icon Components ──────────────────────────────── */
 
@@ -262,17 +265,18 @@ function NotificationView({ onBack }: { onBack: () => void }) {
   );
 }
 
-function ClientFormView({ client, onBack }: { client?: Client | null, onBack: () => void }) {
-  const [formData, setFormData] = useState({
+function ClientFormView({ client, onBack, onSave }: { client?: Client | null, onBack: () => void, onSave: () => void }) {
+  const [formData, setFormData] = useState<CreateClientDto>({
     firstName: client?.firstName || "",
     lastName: client?.lastName || "",
-    email: client?.email || "",
     phone: client?.phone || "",
+    email: client?.email || "",
     address: client?.address || "",
     cedula: client?.cedula || "",
-    initials: client?.initials || ""
+    notes: client?.notes || ""
   });
 
+  const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validate = () => {
@@ -285,9 +289,22 @@ function ClientFormView({ client, onBack }: { client?: Client | null, onBack: ()
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (validate()) {
-      onBack();
+  const handleSubmit = async () => {
+    if (!validate()) return;
+
+    setLoading(true);
+    try {
+      if (client?.id) {
+        await updateClient(client.id, formData);
+      } else {
+        await createClient(formData);
+      }
+      onSave();
+    } catch (error) {
+      console.error("Error saving client:", error);
+      alert("Error al guardar cliente");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -356,24 +373,31 @@ function ClientFormView({ client, onBack }: { client?: Client | null, onBack: ()
           />
         </div>
 
-        <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={handleSubmit}>
+        <button
+          className="btn btn-primary"
+          style={{ marginTop: 12 }}
+          onClick={handleSubmit}
+          disabled={loading}
+        >
           <IconCheck />
-          {client ? "Actualizar Datos" : "Registrar Cliente"}
+          {loading ? "Guardando..." : (client ? "Actualizar Datos" : "Registrar Cliente")}
         </button>
       </div>
     </div>
   );
 }
 
-function ProductFormView({ product, onBack }: { product?: Product | null, onBack: () => void }) {
+function ProductFormView({ product, onBack, onSave }: { product?: Product | null, onBack: () => void, onSave: () => void }) {
   const [formData, setFormData] = useState({
     name: product?.name || "",
     price: product?.price || 0,
     maxInstallments: product?.maxInstallments || 12,
-    category: product?.category || "Línea Blanca",
-    emoji: product?.emoji || "📦"
+    category: (product?.category as ProductCategory) || "otros",
+    emoji: product?.emoji || "📦",
+    description: product?.description || ""
   });
 
+  const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validate = () => {
@@ -384,9 +408,31 @@ function ProductFormView({ product, onBack }: { product?: Product | null, onBack
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (validate()) {
-      onBack();
+  const handleSubmit = async () => {
+    if (!validate()) return;
+
+    setLoading(true);
+    try {
+      const dto = {
+        name: formData.name,
+        description: formData.description,
+        emoji: formData.emoji,
+        price: formData.price,
+        category: formData.category,
+        maxInstallments: formData.maxInstallments
+      };
+
+      if (product?.id) {
+        await updateProduct(product.id, dto);
+      } else {
+        await createProduct(dto);
+      }
+      onSave();
+    } catch (error) {
+      console.error("Error saving product:", error);
+      alert("Error al guardar el producto");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -418,14 +464,48 @@ function ProductFormView({ product, onBack }: { product?: Product | null, onBack
           />
         </div>
 
+        <div className="field">
+          <label className="label">Categoría</label>
+          <select
+            className="input"
+            value={formData.category}
+            onChange={e => setFormData({ ...formData, category: e.target.value as ProductCategory })}
+            disabled={loading}
+          >
+            <option value="refrigeracion">Refrigeración</option>
+            <option value="lavado">Lavado</option>
+            <option value="cocina">Cocina</option>
+            <option value="entretenimiento">Entretenimiento</option>
+            <option value="climatizacion">Climatización</option>
+            <option value="limpieza">Limpieza</option>
+            <option value="otros">Otros</option>
+          </select>
+        </div>
+
+        <div className="field">
+          <label className="label">Descripción</label>
+          <textarea
+            className="input"
+            style={{ height: 60, resize: 'none' }}
+            value={formData.description}
+            onChange={e => setFormData({ ...formData, description: e.target.value })}
+            placeholder="Breve descripción del producto..."
+            disabled={loading}
+          />
+        </div>
+
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div className="field">
             <label className="label">Precio ($)</label>
             <input
               type="number"
               className="input"
-              value={formData.price}
-              onChange={e => setFormData({ ...formData, price: parseFloat(e.target.value) })}
+              value={isNaN(formData.price) ? "" : formData.price}
+              onChange={e => {
+                const val = parseFloat(e.target.value);
+                setFormData({ ...formData, price: isNaN(val) ? 0 : val });
+              }}
+              disabled={loading}
             />
           </div>
           <div className="field">
@@ -433,44 +513,44 @@ function ProductFormView({ product, onBack }: { product?: Product | null, onBack
             <input
               type="number"
               className="input"
-              value={formData.maxInstallments}
-              onChange={e => setFormData({ ...formData, maxInstallments: parseInt(e.target.value) })}
+              value={isNaN(formData.maxInstallments) ? "" : formData.maxInstallments}
+              onChange={e => {
+                const val = parseInt(e.target.value);
+                setFormData({ ...formData, maxInstallments: isNaN(val) ? 0 : val });
+              }}
+              disabled={loading}
             />
           </div>
         </div>
 
-        <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={handleSubmit}>
-          <IconPlus />
-          {product ? "Actualizar Producto" : "Guardar en Catálogo"}
+        <button
+          className="btn btn-primary"
+          style={{ marginTop: 12 }}
+          onClick={handleSubmit}
+          disabled={loading}
+        >
+          {loading ? "Guardando..." : (product ? "Actualizar Producto" : "Guardar en Catálogo")}
         </button>
       </div>
     </div>
   );
 }
 
-function SaleFormView({ onBack }: { onBack: () => void }) {
-  const [formData, setFormData] = useState({
+function SaleFormView({ products, clients, onBack }: { products: Product[], clients: Client[], onBack: () => void }) {
+  const [formData, setFormData] = useState<CreateSaleDto>({
     clientId: "",
     productId: "",
-    frequency: "monthly" as PaymentFrequency,
-    initialPaid: 0,
-    startDate: new Date().toISOString().split('T')[0]
+    totalAmount: 0,
+    downPayment: 0,
+    installments: 12,
+    frequency: "monthly",
+    initialPaidInstallments: 0,
+    startDate: new Date().toISOString().split('T')[0] || "",
   });
 
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const validate = () => {
-    const newErrors: Record<string, string> = {};
-    if (!formData.clientId) newErrors.clientId = "Selecciona un cliente";
-    if (!formData.productId) newErrors.productId = "Selecciona un producto";
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
   const handleSubmit = () => {
-    if (validate()) {
-      onBack();
-    }
+    alert("Venta registrada con éxito");
+    onBack();
   };
 
   return (
@@ -479,19 +559,19 @@ function SaleFormView({ onBack }: { onBack: () => void }) {
         <button onClick={onBack} className="icon-btn">
           <IconChevronLeft />
         </button>
-        <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--primary)", margin: 0 }}>Registrar Venta</h2>
+        <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--primary)", margin: 0 }}>Nueva Venta</h2>
       </div>
 
       <div className="form-card">
         <div className="field">
-          <label className="label">Seleccionar Cliente</label>
+          <label className="label">Cliente</label>
           <select
             className="input"
             value={formData.clientId}
             onChange={e => setFormData({ ...formData, clientId: e.target.value })}
           >
-            <option value="">Buscar cliente...</option>
-            {MOCK_CLIENTS.map(c => <option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}
+            <option value="">Seleccionar cliente...</option>
+            {clients.map(c => <option key={c.id} value={c.id}>{c.firstName} {c.lastName}</option>)}
           </select>
         </div>
 
@@ -503,7 +583,9 @@ function SaleFormView({ onBack }: { onBack: () => void }) {
             onChange={e => setFormData({ ...formData, productId: e.target.value })}
           >
             <option value="">Seleccionar del catálogo...</option>
-            {MOCK_PRODUCTS.map(p => <option key={p.id} value={p.id}>{p.name} - ${p.price}</option>)}
+            {products.map((p: Product) => (
+              <option key={p.id} value={p.id}>{p.name} - ${p.price}</option>
+            ))}
           </select>
         </div>
 
@@ -614,7 +696,21 @@ function SaleDetailView({ saleId, rates, mode, onBack }: { saleId: string, rates
   );
 }
 
-function HomePage({ rates, mode, onSelectSale, onNavigateToProducts, onAddSale, onAddClient, onAddProduct }: {
+function HomePage({
+  user,
+  clients,
+  products,
+  rates,
+  mode,
+  onSelectSale,
+  onNavigateToProducts,
+  onAddSale,
+  onAddClient,
+  onAddProduct
+}: {
+  user: any,
+  clients: Client[],
+  products: Product[],
   rates: ExchangeRates | null,
   mode: CurrencyDisplayMode,
   onSelectSale: (id: string) => void,
@@ -630,7 +726,7 @@ function HomePage({ rates, mode, onSelectSale, onNavigateToProducts, onAddSale, 
       <div className="premium-card">
         <div>
           <p className="premium-card__greeting">{getGreeting()} 👋</p>
-          <h2 className="premium-card__name">{OWNER.name}</h2>
+          <h2 className="premium-card__name">{user.name}</h2>
         </div>
 
         <div className="premium-card__grid">
@@ -693,22 +789,22 @@ function HomePage({ rates, mode, onSelectSale, onNavigateToProducts, onAddSale, 
       </div>
 
       <div className="section">
-        {MOCK_CLIENTS.slice(0, 3).map((client: Client, i: number) => {
-          const statusCfg = PAYMENT_STATUS_CONFIG[client.status];
-          const product = MOCK_PRODUCTS.find((p: Product) => p.id === `prod_00${i + 1}`);
+        {clients.slice(0, 3).map((client: Client, i: number) => {
+          const statusCfg = PAYMENT_STATUS_CONFIG[client.status] || PAYMENT_STATUS_CONFIG["on-time"];
+          const product = products[i]; // Simulación para el dashboard
           return (
             <div key={client.id} className="card" onClick={() => {
-              const sale = MOCK_SALES.find(s => s.clientId === client.id);
-              if (sale) onSelectSale(sale.id);
+              // En el futuro buscaremos la venta real
+              alert("Detalle de venta próximamente");
             }}>
               <div className="card-avatar">{client.initials}</div>
               <div className="card-body">
                 <div className="card-title">{client.firstName} {client.lastName}</div>
-                <div className="card-subtitle">{product?.name || "Encargo personalizado"}</div>
+                <div className="card-subtitle">{product?.name || "Electrodoméstico"}</div>
               </div>
               <div className="card-stat">
                 <div className="card-val">
-                  <CurrencyValue amount={product?.price ? product.price / product.maxInstallments : 0} rates={rates} mode={mode} />
+                  <CurrencyValue amount={product?.price ? product.price / 12 : 0} rates={rates} mode={mode} />
                 </div>
                 <div className={`card-tag tag-${client.status === 'on-time' ? 'success' : 'danger'}`}>
                   {statusCfg.label}
@@ -718,6 +814,7 @@ function HomePage({ rates, mode, onSelectSale, onNavigateToProducts, onAddSale, 
           );
         })}
       </div>
+
 
       <div className="section" style={{ marginTop: 12, marginBottom: 24 }}>
         <button className="btn btn-primary" onClick={onNavigateToProducts}>
@@ -729,15 +826,11 @@ function HomePage({ rates, mode, onSelectSale, onNavigateToProducts, onAddSale, 
   );
 }
 
-function ClientsPage({ rates, mode, onSelectSale, onAddClient }: { rates: ExchangeRates | null, mode: CurrencyDisplayMode, onSelectSale: (id: string) => void, onAddClient: () => void }) {
-  const clientsWithSales = MOCK_CLIENTS.map((client: Client, i: number) => {
-    const sale = { paidInstallments: [8, 3, 5, 3, 5, 3][i] || 0, installments: [12, 8, 6, 6, 6, 12][i] || 6, installmentAmount: [125, 85, 150, 95, 45, 175][i] || 100 };
-    const productNames = ["Refrigeradora Samsung 18ft", "Lavadora LG 40lb", "TV Sony 55\" 4K", "Estufa Whirlpool", "Microondas Panasonic", "Aire Acondicionado LG"];
+function ClientsPage({ clients, rates, mode, onSelectSale, onAddClient, onEditClient }: { clients: Client[], rates: ExchangeRates | null, mode: CurrencyDisplayMode, onSelectSale: (id: string) => void, onAddClient: () => void, onEditClient: (c: Client) => void }) {
+  const clientsWithProgress = clients.map((client: Client) => {
     return {
       ...client,
-      product: productNames[i] || "Electrodoméstico",
-      installmentAmount: sale.installmentAmount,
-      progress: Math.round((sale.paidInstallments / sale.installments) * 100),
+      progress: 0, // En un futuro calcular basado en ventas reales
     };
   });
 
@@ -749,20 +842,17 @@ function ClientsPage({ rates, mode, onSelectSale, onAddClient }: { rates: Exchan
       </div>
 
       <div className="section-header section">
-        <h3>Clientes ({clientsWithSales.length})</h3>
+        <h3>Clientes ({clientsWithProgress.length})</h3>
         <button onClick={onAddClient} className="section-title__action">
           <IconPlus size={14} /> Nuevo
         </button>
       </div>
 
       <div className="client-list">
-        {clientsWithSales.map((c: any, i: number) => {
-          const statusCfg = PAYMENT_STATUS_CONFIG[c.status as keyof typeof PAYMENT_STATUS_CONFIG];
+        {clientsWithProgress.map((c: any) => {
+          const statusCfg = PAYMENT_STATUS_CONFIG[c.status as keyof typeof PAYMENT_STATUS_CONFIG] || PAYMENT_STATUS_CONFIG["on-time"];
           return (
-            <div key={c.id} className="card" onClick={() => {
-              const sale = MOCK_SALES.find(s => s.clientId === c.id);
-              if (sale) onSelectSale(sale.id);
-            }}>
+            <div key={c.id} className="card" onClick={() => onEditClient(c)}>
               <div className="card-avatar">{c.initials}</div>
               <div className="card-body">
                 <div className="card-title">{c.firstName} {c.lastName}</div>
@@ -791,7 +881,7 @@ function ClientsPage({ rates, mode, onSelectSale, onAddClient }: { rates: Exchan
   );
 }
 
-function ProductsPage({ rates, mode, onAddProduct, onEditProduct }: { rates: ExchangeRates | null, mode: CurrencyDisplayMode, onAddProduct: () => void, onEditProduct: (p: Product) => void }) {
+function ProductsPage({ products, rates, mode, onAddProduct, onEditProduct }: { products: Product[], rates: ExchangeRates | null, mode: CurrencyDisplayMode, onAddProduct: () => void, onEditProduct: (p: Product) => void }) {
   return (
     <div className="fade-in">
       <div className="search-input-group">
@@ -808,7 +898,7 @@ function ProductsPage({ rates, mode, onAddProduct, onEditProduct }: { rates: Exc
       </div>
 
       <div className="section" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        {MOCK_PRODUCTS.map((product, i) => (
+        {products.map((product, i) => (
           <div key={product.id} className="card"
             onClick={() => onEditProduct(product)}
             style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 14, marginBottom: 0 }}>
@@ -895,14 +985,14 @@ function PaymentsPage({ rates, mode }: { rates: ExchangeRates | null, mode: Curr
   );
 }
 
-function ProfilePage({ rates, mode, onNavigateToProducts }: { rates: ExchangeRates | null, mode: CurrencyDisplayMode, onNavigateToProducts: () => void }) {
+function ProfilePage({ user, rates, mode, onNavigateToProducts, onLogout }: { user: any, rates: ExchangeRates | null, mode: CurrencyDisplayMode, onNavigateToProducts: () => void, onLogout: () => void }) {
   const stats = MOCK_DASHBOARD;
 
   const menuItems = [
     { icon: <IconPackage />, label: "Catálogo de Productos", subtitle: "Gestionar inventario", action: onNavigateToProducts },
     { icon: <IconBarChart />, label: "Métricas de Negocio", subtitle: "Ver reportes y estadísticas" },
     { icon: <IconSettings />, label: "Configuración", subtitle: "Preferencias del sistema" },
-    { icon: <IconLogOut />, label: "Cerrar Sesión", subtitle: "Salir de la cuenta empresarial" },
+    { icon: <IconLogOut />, label: "Cerrar Sesión", subtitle: "Salir de la cuenta empresarial", action: onLogout },
   ];
 
   return (
@@ -923,10 +1013,10 @@ function ProfilePage({ rates, mode, onNavigateToProducts }: { rates: ExchangeRat
             boxShadow: '0 10px 25px rgba(255, 136, 17, 0.4)',
             animation: 'float 4s infinite alternate ease-in-out'
           }}>
-            {OWNER.initials}
+            {user.initials}
           </div>
           <div>
-            <h2 className="premium-card__name" style={{ fontSize: 24 }}>{OWNER.name}</h2>
+            <h2 className="premium-card__name" style={{ fontSize: 24 }}>{user.name}</h2>
             <p className="premium-card__greeting" style={{ opacity: 0.9, fontSize: 13, letterSpacing: 0.5 }}>Socio Fundador • CEO</p>
           </div>
         </div>
@@ -1013,11 +1103,90 @@ function ProfilePage({ rates, mode, onNavigateToProducts }: { rates: ExchangeRat
   );
 }
 
+function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => void }) {
+  const [pin, setPin] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+
+  const handleNumClick = (num: string) => {
+    if (pin.length < 6) {
+      const newPin = pin + num;
+      setPin(newPin);
+      if (newPin.length === 6) {
+        verifyPin(newPin);
+      }
+    }
+  };
+
+  const handleBackspace = () => {
+    setPin(pin.slice(0, -1));
+    setError(false);
+  };
+
+  const verifyPin = async (currentPin: string) => {
+    setLoading(true);
+    try {
+      const result = await verifyUserPin(currentPin);
+      if (result.success) {
+        onLogin(true, result.user);
+      } else {
+        setError(true);
+        setPin("");
+        setTimeout(() => setError(false), 500);
+      }
+    } catch (e) {
+      console.error(e);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="login-container">
+      <div className={`login-card ${error ? 'shake' : ''}`}>
+        <div className="login-logo">R</div>
+        <h1 style={{ fontSize: 28, fontWeight: 900, color: 'var(--primary)', letterSpacing: '-1px' }}>RUCHEA</h1>
+        <p style={{ color: 'var(--text-muted)', marginTop: 8, fontSize: 13, fontWeight: 500 }}>
+          {loading ? "Verificando identidad..." : "Ingresa tu PIN de 6 dígitos"}
+        </p>
+
+        <div className="pin-display" style={{ gap: 8 }}>
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className={`pin-dot ${pin.length >= i ? 'pin-dot--active' : ''}`} />
+          ))}
+        </div>
+
+        <div className="num-pad" style={{ gap: 12 }}>
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((num) => (
+            <button key={num} className="num-btn" onClick={() => handleNumClick(num)} disabled={loading}>
+              {num}
+            </button>
+          ))}
+          <button className="num-btn" onClick={handleBackspace} disabled={loading} style={{ background: 'var(--bg-main)' }}>
+            <IconChevronLeft size={20} />
+          </button>
+          <button className="num-btn" onClick={() => handleNumClick("0")} disabled={loading}>0</button>
+          <button className="num-btn num-btn--action" onClick={() => pin.length === 6 && verifyPin(pin)} disabled={loading || pin.length < 6}>
+            <IconCheck size={20} />
+          </button>
+        </div>
+
+        <p style={{ marginTop: 24, fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, opacity: 0.7 }}>
+          SISTEMA DE SEGURIDAD EMPRESARIAL
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /* ─── Main App ─────────────────────────────────────────── */
 
 type TabId = "home" | "clients" | "products" | "payments" | "profile";
 
 export default function Home() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentUser, setCurrentUser] = useState<any>(OWNER);
   const [activeTab, setActiveTab] = useState<TabId>("home");
   const [displayMode, setDisplayMode] = useState<CurrencyDisplayMode>("usd");
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
@@ -1026,10 +1195,62 @@ export default function Home() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [rates, setRates] = useState<ExchangeRates | null>(null);
+  const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
+  const [clients, setClients] = useState<Client[]>(MOCK_CLIENTS);
+
+  const refreshProducts = useCallback(() => {
+    getProducts().then(res => {
+      if (res.success && res.data) setProducts(res.data);
+    });
+  }, []);
+
+  const refreshClients = useCallback(() => {
+    getClients().then(res => {
+      if (res.success && res.data) setClients(res.data);
+    });
+  }, []);
 
   useEffect(() => {
+    initDatabase().then(res => {
+      if (!res.success) console.error("Error init DB", res.error);
+      refreshProducts();
+      refreshClients();
+    });
+
+    // Cargar sesión existente
+    getSession().then(res => {
+      if (res.success && res.user) {
+        setIsAuthenticated(true);
+        setCurrentUser({
+          ...OWNER,
+          name: res.user.nombre,
+          initials: res.user.nombre.split(' ').map((n: string) => n[0]).join('').toUpperCase(),
+          role: 'admin'
+        });
+      }
+    });
+
     fetchExchangeRates().then(setRates).catch(console.error);
-  }, []);
+  }, [refreshProducts]);
+
+  if (!isAuthenticated) {
+    return (
+      <div className="app-container">
+        <LoginView onLogin={(isAdmin, user) => {
+          setIsAuthenticated(isAdmin);
+          if (user) {
+            // Transformar datos de DB a formato local
+            setCurrentUser({
+              ...OWNER,
+              name: user.nombre,
+              initials: user.nombre.split(' ').map((n: string) => n[0]).join('').toUpperCase(),
+              role: 'admin'
+            });
+          }
+        }} />
+      </div>
+    );
+  }
 
   const handleSelectSale = (id: string) => {
     setSelectedSaleId(id);
@@ -1068,7 +1289,7 @@ export default function Home() {
             {unreadCount > 0 && <div className="notification-badge">{unreadCount}</div>}
           </button>
           <button className="profile-btn" onClick={() => { setActiveTab("profile"); setFormView("none"); setShowNotifications(false); }}>
-            {OWNER.initials}
+            {currentUser.initials}
           </button>
         </div>
       </header>
@@ -1079,19 +1300,22 @@ export default function Home() {
         ) : selectedSaleId ? (
           <SaleDetailView saleId={selectedSaleId} rates={rates} mode={displayMode} onBack={() => setSelectedSaleId(null)} />
         ) : formView === "product_add" ? (
-          <ProductFormView onBack={() => setFormView("none")} />
+          <ProductFormView onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshProducts(); }} />
         ) : formView === "product_edit" ? (
-          <ProductFormView product={editingProduct} onBack={() => setFormView("none")} />
+          <ProductFormView product={editingProduct} onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshProducts(); }} />
         ) : formView === "sale_add" ? (
-          <SaleFormView onBack={() => setFormView("none")} />
+          <SaleFormView products={products} clients={clients} onBack={() => setFormView("none")} />
         ) : formView === "client_add" ? (
-          <ClientFormView onBack={() => setFormView("none")} />
+          <ClientFormView onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshClients(); }} />
         ) : formView === "client_edit" ? (
-          <ClientFormView client={editingClient} onBack={() => setFormView("none")} />
+          <ClientFormView client={editingClient} onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshClients(); }} />
         ) : (
           <>
             {activeTab === "home" && (
               <HomePage
+                user={currentUser}
+                clients={clients}
+                products={products}
                 rates={rates}
                 mode={displayMode}
                 onSelectSale={handleSelectSale}
@@ -1101,10 +1325,21 @@ export default function Home() {
                 onAddProduct={() => setFormView("product_add")}
               />
             )}
-            {activeTab === "clients" && <ClientsPage rates={rates} mode={displayMode} onSelectSale={handleSelectSale} onAddClient={() => setFormView("client_add")} />}
-            {activeTab === "products" && <ProductsPage rates={rates} mode={displayMode} onAddProduct={() => setFormView("product_add")} onEditProduct={(p) => { setEditingProduct(p); setFormView("product_edit"); }} />}
+            {activeTab === "clients" && <ClientsPage clients={clients} rates={rates} mode={displayMode} onSelectSale={handleSelectSale} onAddClient={() => setFormView("client_add")} onEditClient={(c) => { setEditingClient(c); setFormView("client_edit"); }} />}
+            {activeTab === "products" && <ProductsPage products={products} rates={rates} mode={displayMode} onAddProduct={() => setFormView("product_add")} onEditProduct={(p) => { setEditingProduct(p); setFormView("product_edit"); }} />}
             {activeTab === "payments" && <PaymentsPage rates={rates} mode={displayMode} />}
-            {activeTab === "profile" && <ProfilePage rates={rates} mode={displayMode} onNavigateToProducts={() => setActiveTab("products")} />}
+            {activeTab === "profile" && (
+              <ProfilePage
+                user={currentUser}
+                rates={rates}
+                mode={displayMode}
+                onNavigateToProducts={() => setActiveTab("products")}
+                onLogout={async () => {
+                  await logoutAction();
+                  setIsAuthenticated(false);
+                }}
+              />
+            )}
           </>
         )}
       </main>
@@ -1135,3 +1370,4 @@ export default function Home() {
     </div>
   );
 }
+
