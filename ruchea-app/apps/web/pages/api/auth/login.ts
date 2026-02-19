@@ -1,8 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { sql } from '@/app/lib/db';
+import { neon } from '@netlify/neon';
 // Update the import path if the db file is located elsewhere, for example:
 // import { connectToDatabase } from 'lib/db';
 // Or, if the file does not exist, create it at the specified path with the following content:
+
+const sql = neon(); // automatically uses env NETLIFY_DATABASE_URL
+
 
 // File: ruchea-app/lib/db.ts
 // export async function connectToDatabase() {
