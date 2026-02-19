@@ -1,6 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { verifyPin } from '../../../lib/auth'; // Asegúrate de que esta ruta sea correcta
-import { connectToDatabase } from '../../../lib/db';
+import { verifyUserPin } from 'app/actions/auth'; // Asegúrate de que esta ruta sea correcta
+// Update the import path if the db file is located elsewhere, for example:
+// import { connectToDatabase } from 'lib/db';
+// Or, if the file does not exist, create it at the specified path with the following content:
+
+// File: ruchea-app/lib/db.ts
+// export async function connectToDatabase() {
+//   // Your database connection logic here
+// }    
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -14,8 +21,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const db = await connectToDatabase();
-    const isValid = await verifyPin(db, pin);
+    //const db = await connectToDatabase();
+    const isValid = await verifyUserPin(pin);
 
     if (!isValid) {
       return res.status(401).json({ message: 'Invalid PIN' });
