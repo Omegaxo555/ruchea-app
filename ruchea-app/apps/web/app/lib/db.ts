@@ -24,10 +24,14 @@ export function getSql() {
 }
 
 // For backwards compatibility export `sql` getter
-export const sql = {
-    query: async (...args: any[]) => {
-        const db = getSql();
-        // @ts-ignore
-        return db(...args);
-    }
-} as any;
+// `sql` must be a callable function to support tagged template usage like:
+//   const rows = await sql`SELECT * FROM table`;
+export function sql(...args: any[]) {
+    const db = getSql();
+    // db is the neon client which is a callable function (supports tagged templates)
+    // @ts-ignore
+    return db(...args);
+}
+
+// also provide default export for compatibility
+export default sql;
