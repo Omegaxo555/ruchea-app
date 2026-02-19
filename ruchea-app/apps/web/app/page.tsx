@@ -1107,6 +1107,7 @@ function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => voi
   const [pin, setPin] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleNumClick = (num: string) => {
     if (pin.length < 6) {
@@ -1125,18 +1126,22 @@ function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => voi
 
   const verifyPin = async (currentPin: string) => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const result = await verifyUserPin(currentPin);
+      console.log('verifyUserPin result:', result);
       if (result.success) {
         onLogin(true, result.user);
       } else {
         setError(true);
+        setErrorMsg(result.error || 'PIN incorrecto');
         setPin("");
-        setTimeout(() => setError(false), 500);
+        setTimeout(() => setError(false), 1000);
       }
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      console.error('Error en verifyPin:', e);
       setError(true);
+      setErrorMsg(e?.message || 'Error de red o servidor');
     } finally {
       setLoading(false);
     }
@@ -1150,13 +1155,14 @@ function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => voi
         <p style={{ color: 'var(--text-muted)', marginTop: 8, fontSize: 13, fontWeight: 500 }}>
           {loading ? "Verificando identidad..." : "Ingresa tu PIN de 6 dígitos"}
         </p>
-
+        {errorMsg && (
+          <div style={{ color: 'red', fontWeight: 600, marginTop: 8, fontSize: 13, textAlign: 'center' }}>{errorMsg}</div>
+        )}
         <div className="pin-display" style={{ gap: 8 }}>
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div key={i} className={`pin-dot ${pin.length >= i ? 'pin-dot--active' : ''}`} />
           ))}
         </div>
-
         <div className="num-pad" style={{ gap: 12 }}>
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((num) => (
             <button key={num} className="num-btn" onClick={() => handleNumClick(num)} disabled={loading}>
@@ -1171,7 +1177,6 @@ function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => voi
             <IconCheck size={20} />
           </button>
         </div>
-
         <p style={{ marginTop: 24, fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, opacity: 0.7 }}>
           SISTEMA DE SEGURIDAD EMPRESARIAL
         </p>
