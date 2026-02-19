@@ -9,6 +9,7 @@ import { useEffect, useCallback } from "react";
 import { verifyUserPin, initDatabase, getSession, logoutAction } from "@/app/actions/auth";
 import { getProducts, createProduct, updateProduct, deleteProduct } from "@/app/actions/products";
 import { getClients, createClient, updateClient } from "@/app/actions/clients";
+import axios from 'axios';
 
 /* ─── SVG Icon Components ──────────────────────────────── */
 
@@ -1128,20 +1129,23 @@ function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => voi
     setLoading(true);
     setErrorMsg(null);
     try {
-      const result = await verifyUserPin(currentPin);
-      console.log('verifyUserPin result:', result);
-      if (result.success) {
-        onLogin(true, result.user);
+      const response = await axios.post('/api/auth/login', { pin: currentPin });
+      if (response.status === 200) {
+        onLogin(true, response.data.user);
       } else {
         setError(true);
-        setErrorMsg(result.error || 'PIN incorrecto');
+        setErrorMsg(response.data.message || 'PIN incorrecto');
         setPin("");
         setTimeout(() => setError(false), 1000);
       }
     } catch (e: any) {
       console.error('Error en verifyPin:', e);
       setError(true);
-      setErrorMsg(e?.message || 'Error de red o servidor');
+      if (e.response && e.response.data && e.response.data.message) {
+        setErrorMsg(e.response.data.message);
+      } else {
+        setErrorMsg('Error de red o servidor');
+      }
     } finally {
       setLoading(false);
     }
