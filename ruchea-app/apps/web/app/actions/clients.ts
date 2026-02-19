@@ -25,11 +25,12 @@ export async function getClients() {
 
         // En una app real, aquí calcularíamos activeSales y totalPurchased
         // Por ahora devolvemos los datos básicos mapeados a la interfaz
-        const mappedClients = clients.map(c => ({
-            ...c,
-            initials: (c.firstName[0] || "") + (c.lastName[0] || ""),
-            activeSales: 0,
-            totalPurchased: 0
+        const clientsRows = Array.isArray(clients) ? clients : (Array.isArray((clients as any).rows) ? (clients as any).rows : []);
+        const mappedClients = clientsRows.map((c: any) => ({
+          ...c,
+          initials: ((c.firstName && c.firstName[0]) || "") + ((c.lastName && c.lastName[0]) || ""),
+          activeSales: 0,
+          totalPurchased: 0
         }));
 
         return { success: true, data: mappedClients as Client[] };
@@ -57,7 +58,8 @@ export async function createClient(data: CreateClientDto) {
     `;
 
         revalidatePath('/');
-        return { success: true, id: result[0]?.id || "" };
+        const resultRows = Array.isArray(result) ? result : (Array.isArray((result as any).rows) ? (result as any).rows : []);
+        return { success: true, id: resultRows[0]?.id || "" };
     } catch (error) {
         console.error('Error creating client:', error);
         return { success: false, error: 'Failed to create client' };

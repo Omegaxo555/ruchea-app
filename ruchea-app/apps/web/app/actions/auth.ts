@@ -6,11 +6,13 @@ import { cookies } from 'next/headers';
 export async function verifyUserPin(pin: string) {
     try {
         const users = await sql`
-            SELECT id, nombre, "desc" FROM users WHERE pin = ${pin} LIMIT 1
+          SELECT id, nombre, "desc" FROM users WHERE pin = ${pin} LIMIT 1
         `;
 
-        if (users.length > 0) {
-            const user = users[0];
+        const rows = Array.isArray(users) ? users : (Array.isArray((users as any).rows) ? (users as any).rows : []);
+
+        if (rows.length > 0) {
+          const user = rows[0];
 
             // Establecer cookie por 1 día
             const cookieStore = await cookies();
@@ -135,7 +137,8 @@ export async function initDatabase() {
 
         // Seed de productos si está vacío
         const productsCount = await sql`SELECT COUNT(*) FROM products`;
-        if (parseInt(productsCount[0]?.count || "0") === 0) {
+        const productsRows = Array.isArray(productsCount) ? productsCount : (Array.isArray((productsCount as any).rows) ? (productsCount as any).rows : []);
+        if (parseInt(productsRows[0]?.count || "0") === 0) {
             const mockProducts = [
                 { name: "Refrigeradora Samsung 18ft", desc: "Samsung de 18 pies cúbicos con dispensador", emoji: "🧊", price: 1499.99, cost: 1100, cat: "refrigeracion", inst: 12 },
                 { name: "TV Sony 55\" 4K UHD", desc: "Bravia 55 pulgadas 4K Ultra HD Smart TV", emoji: "📺", price: 899.99, cost: 650, cat: "entretenimiento", inst: 6 },
@@ -154,7 +157,8 @@ export async function initDatabase() {
 
         // Seed de clientes si está vacío
         const clientsCount = await sql`SELECT COUNT(*) FROM clients`;
-        if (parseInt(clientsCount[0]?.count || "0") === 0) {
+        const clientsRows = Array.isArray(clientsCount) ? clientsCount : (Array.isArray((clientsCount as any).rows) ? (clientsCount as any).rows : []);
+        if (parseInt(clientsRows[0]?.count || "0") === 0) {
             const mockClients = [
                 { first: 'María', last: 'Rodríguez', phone: '0412-555-0101', email: 'maria.rodriguez@email.com', address: 'Av. Francisco de Miranda, Chacao', cedula: 'V-15.432.101', status: 'on-time' },
                 { first: 'José', last: 'López', phone: '0424-555-0102', email: null, address: 'Calle Los Jabillos, La Florida', cedula: 'V-12.876.543', status: 'late' },
@@ -171,7 +175,8 @@ export async function initDatabase() {
 
         // Insertar un usuario de prueba si no hay ninguno
         const countResult = await sql`SELECT COUNT(*) FROM users`;
-        const count = parseInt(countResult[0]?.count || "0");
+        const countRows = Array.isArray(countResult) ? countResult : (Array.isArray((countResult as any).rows) ? (countResult as any).rows : []);
+        const count = parseInt(countRows[0]?.count || "0");
 
         if (count === 0) {
             await sql`

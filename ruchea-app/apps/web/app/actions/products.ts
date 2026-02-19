@@ -48,7 +48,8 @@ export async function createProduct(data: CreateProductDto) {
     `;
 
         revalidatePath('/');
-        return { success: true, id: result[0]?.id || "" };
+        const resultRows = Array.isArray(result) ? result : (Array.isArray((result as any).rows) ? (result as any).rows : []);
+        return { success: true, id: resultRows[0]?.id || "" };
     } catch (error) {
         console.error('Error creating product:', error);
         return { success: false, error: 'Failed to create product' };

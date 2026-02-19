@@ -21,11 +21,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       LIMIT 1
     `;
 
-    if (!users || users.length === 0) {
+    const rows = Array.isArray(users) ? users : (Array.isArray((users as any).rows) ? (users as any).rows : []);
+
+    if (rows.length === 0) {
       return res.status(401).json({ message: 'Invalid PIN' });
     }
 
-    const user = users[0];
+    const user = rows[0];
     const { pin: _p, ...userResp } = user as any;
     return res.status(200).json({ message: 'Login successful', user: userResp });
   } catch (error) {
