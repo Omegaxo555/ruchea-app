@@ -9,6 +9,7 @@ import { useEffect, useCallback } from "react";
 import { verifyUserPin, initDatabase, getSession, logoutAction } from "@/app/actions/auth";
 import { getProducts, createProduct, updateProduct, deleteProduct } from "@/app/actions/products";
 import { getClients, createClient, updateClient } from "@/app/actions/clients";
+import { getSales, createSale } from "@/app/actions/sales";
 import axios from 'axios';
 
 /* ─── SVG Icon Components ──────────────────────────────── */
@@ -537,7 +538,7 @@ function ProductFormView({ product, onBack, onSave }: { product?: Product | null
   );
 }
 
-function SaleFormView({ products, clients, onBack }: { products: Product[], clients: Client[], onBack: () => void }) {
+function SaleFormView({ products, clients, onBack, onSave }: { products: Product[], clients: Client[], onBack: () => void, onSave: () => void }) {
   const [formData, setFormData] = useState<CreateSaleDto>({
     clientId: "",
     productId: "",
@@ -549,9 +550,24 @@ function SaleFormView({ products, clients, onBack }: { products: Product[], clie
     startDate: new Date().toISOString().split('T')[0] || "",
   });
 
-  const handleSubmit = () => {
-    alert("Venta registrada con éxito");
-    onBack();
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!formData.clientId || !formData.productId) {
+      alert("Selecciona cliente y producto");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await createSale(formData);
+      onSave(); // Refrescar ventas
+    } catch (error) {
+      console.error("Error creating sale:", error);
+      alert("No se pudo registrar la venta");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -614,9 +630,14 @@ function SaleFormView({ products, clients, onBack }: { products: Product[], clie
           </div>
         </div>
 
-        <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={handleSubmit}>
+        <button
+          className="btn btn-primary"
+          style={{ marginTop: 12 }}
+          onClick={handleSubmit}
+          disabled={loading}
+        >
           <IconCheck />
-          Confirmar Nueva Venta
+          {loading ? "Procesando Contrato..." : "Confirmar Nueva Venta"}
         </button>
       </div>
     </div>
@@ -701,6 +722,7 @@ function HomePage({
   user,
   clients,
   products,
+  sales,
   rates,
   mode,
   onSelectSale,
@@ -712,6 +734,7 @@ function HomePage({
   user: any,
   clients: Client[],
   products: Product[],
+  sales: Sale[],
   rates: ExchangeRates | null,
   mode: CurrencyDisplayMode,
   onSelectSale: (id: string) => void,
@@ -790,30 +813,27 @@ function HomePage({
       </div>
 
       <div className="section">
-        {clients.slice(0, 3).map((client: Client, i: number) => {
-          const statusCfg = PAYMENT_STATUS_CONFIG[client.status] || PAYMENT_STATUS_CONFIG["on-time"];
-          const product = products[i]; // Simulación para el dashboard
+        {sales.slice(0, 3).map((sale: Sale) => {
+          const statusCfg = PAYMENT_STATUS_CONFIG[sale.client?.status || "on-time"];
           return (
-            <div key={client.id} className="card" onClick={() => {
-              // En el futuro buscaremos la venta real
-              alert("Detalle de venta próximamente");
-            }}>
-              <div className="card-avatar">{client.initials}</div>
+            <div key={sale.id} className="card" onClick={() => onSelectSale(sale.id)}>
+              <div className="card-avatar">{sale.client?.initials}</div>
               <div className="card-body">
-                <div className="card-title">{client.firstName} {client.lastName}</div>
-                <div className="card-subtitle">{product?.name || "Electrodoméstico"}</div>
+                <div className="card-title">{sale.client?.firstName} {sale.client?.lastName}</div>
+                <div className="card-subtitle">{sale.product?.name}</div>
               </div>
               <div className="card-stat">
                 <div className="card-val">
-                  <CurrencyValue amount={product?.price ? product.price / 12 : 0} rates={rates} mode={mode} />
+                  <CurrencyValue amount={sale.installmentAmount} rates={rates} mode={mode} />
                 </div>
-                <div className={`card-tag tag-${client.status === 'on-time' ? 'success' : 'danger'}`}>
+                <div className={`card-tag tag-${sale.client?.status === 'on-time' ? 'success' : 'danger'}`}>
                   {statusCfg.label}
                 </div>
               </div>
             </div>
           );
         })}
+        {sales.length === 0 && <div className="card"><div className="card-body" style={{ textAlign: 'center', opacity: 0.5 }}>Aún no hay ventas registradas</div></div>}
       </div>
 
 
@@ -1206,6 +1226,7 @@ export default function Home() {
   const [rates, setRates] = useState<ExchangeRates | null>(null);
   const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
   const [clients, setClients] = useState<Client[]>(MOCK_CLIENTS);
+  const [sales, setSales] = useState<Sale[]>(MOCK_SALES);
 
   const refreshProducts = useCallback(() => {
     getProducts().then(res => {
@@ -1219,11 +1240,18 @@ export default function Home() {
     });
   }, []);
 
+  const refreshSales = useCallback(() => {
+    getSales().then(res => {
+      if (res.success && res.data) setSales(res.data);
+    });
+  }, []);
+
   useEffect(() => {
     initDatabase().then(res => {
       if (!res.success) console.error("Error init DB", res.error);
       refreshProducts();
       refreshClients();
+      refreshSales();
     });
 
     // Cargar sesión existente
@@ -1313,7 +1341,7 @@ export default function Home() {
         ) : formView === "product_edit" ? (
           <ProductFormView product={editingProduct} onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshProducts(); }} />
         ) : formView === "sale_add" ? (
-          <SaleFormView products={products} clients={clients} onBack={() => setFormView("none")} />
+          <SaleFormView products={products} clients={clients} onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshSales(); }} />
         ) : formView === "client_add" ? (
           <ClientFormView onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshClients(); }} />
         ) : formView === "client_edit" ? (
@@ -1325,6 +1353,7 @@ export default function Home() {
                 user={currentUser}
                 clients={clients}
                 products={products}
+                sales={sales}
                 rates={rates}
                 mode={displayMode}
                 onSelectSale={handleSelectSale}

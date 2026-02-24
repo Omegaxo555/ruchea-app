@@ -5,9 +5,7 @@ let _sql: ReturnType<typeof neon> | null = null;
 function getDatabaseUrl(): string | undefined {
     return (
         process.env.DATABASE_URL ||
-        process.env.NEON_DATABASE_URL ||
-        process.env.NETLIFY_DATABASE_URL ||
-        process.env.NEXT_PUBLIC_DATABASE_URL
+        process.env.NETLIFY_DATABASE_URL
     );
 }
 
