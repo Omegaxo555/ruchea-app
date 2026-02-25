@@ -133,46 +133,6 @@ export async function initDatabase() {
       )
     `;
 
-
-
-    // Seed de productos si está vacío
-    const productsCount = await sql`SELECT COUNT(*) FROM products`;
-    const productsRows = Array.isArray(productsCount) ? productsCount : (Array.isArray((productsCount as any).rows) ? (productsCount as any).rows : []);
-    if (parseInt(productsRows[0]?.count || "0") === 0) {
-      const mockProducts = [
-        { name: "Refrigeradora Samsung 18ft", desc: "Samsung de 18 pies cúbicos con dispensador", emoji: "🧊", price: 1499.99, cost: 1100, cat: "refrigeracion", inst: 12 },
-        { name: "TV Sony 55\" 4K UHD", desc: "Bravia 55 pulgadas 4K Ultra HD Smart TV", emoji: "📺", price: 899.99, cost: 650, cat: "entretenimiento", inst: 6 },
-        { name: "Lavadora LG 40lb", desc: "Carga superior 40 libras con TurboDrum", emoji: "🫧", price: 679.99, cost: 480, cat: "lavado", inst: 8 },
-        { name: "Estufa Whirlpool 6", desc: "Gas Whirlpool con 6 quemadores y horno", emoji: "🔥", price: 549.99, cost: 380, cat: "cocina", inst: 6 },
-        { name: "Aire Inverter LG 12K", desc: "Split inverter LG de 12,000 BTU", emoji: "❄️", price: 2099.99, cost: 1500, cat: "climatizacion", inst: 12 }
-      ];
-
-      for (const p of mockProducts) {
-        await sql`
-          INSERT INTO products (name, description, emoji, price, cost_price, category, max_installments)
-          VALUES (${p.name}, ${p.desc}, ${p.emoji}, ${p.price}, ${p.cost}, ${p.cat}, ${p.inst})
-        `;
-      }
-    }
-
-    // Seed de clientes si está vacío
-    const clientsCount = await sql`SELECT COUNT(*) FROM clients`;
-    const clientsRows = Array.isArray(clientsCount) ? clientsCount : (Array.isArray((clientsCount as any).rows) ? (clientsCount as any).rows : []);
-    if (parseInt(clientsRows[0]?.count || "0") === 0) {
-      const mockClients = [
-        { first: 'María', last: 'Rodríguez', phone: '0412-555-0101', email: 'maria.rodriguez@email.com', address: 'Av. Francisco de Miranda, Chacao', cedula: 'V-15.432.101', status: 'on-time' },
-        { first: 'José', last: 'López', phone: '0424-555-0102', email: null, address: 'Calle Los Jabillos, La Florida', cedula: 'V-12.876.543', status: 'late' },
-        { first: 'Ana', last: 'García', phone: '0414-555-0103', email: 'ana.garcia@email.com', address: 'Av. Las Ciencias, Los Chaguaramos', cedula: 'V-18.123.456', status: 'on-time' }
-      ];
-
-      for (const c of mockClients) {
-        await sql`
-          INSERT INTO clients (first_name, last_name, phone, email, address, cedula, status)
-          VALUES (${c.first}, ${c.last}, ${c.phone}, ${c.email}, ${c.address}, ${c.cedula}, ${c.status})
-        `;
-      }
-    }
-
     // Insertar un usuario de prueba si no hay ninguno
     const countResult = await sql`SELECT COUNT(*) FROM users`;
     const countRows = Array.isArray(countResult) ? countResult : (Array.isArray((countResult as any).rows) ? (countResult as any).rows : []);
@@ -181,7 +141,7 @@ export async function initDatabase() {
     if (count === 0) {
       await sql`
         INSERT INTO users (nombre, "desc", pin) 
-        VALUES ('Admin Ruchea', 'Socio Fundador • CEO', '123456')
+        VALUES ('Admin Ruchea', 'Socio Fundador • CEO', '010806')
       `;
     }
 
