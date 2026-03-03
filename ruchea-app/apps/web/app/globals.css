@@ -25,10 +25,10 @@
   /* Fresh Mint */
 
   /* Gradients */
-  --grad-sunset: linear-gradient(135deg, #ff8811 0%, #f4d06f 100%);
+  --grad-sunset: linear-gradient(135deg, #ff8811 0%, #f4c04f 100%);
   --grad-ocean: linear-gradient(135deg, #392f5a 0%, #4a3d75 100%);
   --grad-fresh: linear-gradient(135deg, #9dd9d2 0%, #6bc5ba 100%);
-  --grad-glass: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0.4) 100%);
+  --grad-glass: var(--glass-bg);
 
   /* Semantic scale */
   --white: #ffffff;
@@ -37,14 +37,52 @@
   --text-muted: #6b7280;
 
   /* Vibrant Shadows */
-  --shadow-warm: 0 10px 30px rgba(255, 136, 17, 0.12);
-  --shadow-purple: 0 15px 35px rgba(57, 47, 90, 0.2);
-  --shadow-mint: 0 10px 25px rgba(157, 217, 210, 0.3);
+  --shadow-warm: 0 10px 30px rgba(230, 120, 10, 0.12);
+  --shadow-purple: 0 15px 35px rgba(50, 40, 80, 0.2);
+  --shadow-mint: 0 10px 25px rgba(100, 180, 170, 0.2);
 
   /* Dimensions */
   --radius-sm: 14px;
   --radius-md: 20px;
   --radius-lg: 32px;
+
+  /* Additional Dark Mode Variables */
+  --glass-bg: rgba(255, 255, 255, 0.75);
+  --glass-border: rgba(0, 0, 0, 0.03);
+  --card-bg: #ffffff;
+  --card-paid: #f0fdf4;
+  --card-late: #fffbeb;
+  --card-pending: var(--card-bg);
+  --text-paid: #166534;
+  --text-late: #92400e;
+  --slate-50: #f8fafc;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+}
+
+.dark {
+  --bg-main: #08070b;
+  --white: #121118;
+  --cream: #08070b;
+  --text-main: #d1d5db;
+  --primary: #94a3b8;
+  --slate-100: #1a1921;
+  --slate-200: #25242d;
+  --slate-400: #475569;
+  --slate-50: #0e0d13;
+  --slate-600: #64748b;
+  --slate-900: #f1f5f9;
+  --text-muted: #64748b;
+  --glass-bg: rgba(18, 17, 24, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.03);
+  --card-bg: #121118;
+  --card-paid: rgba(16, 185, 129, 0.08);
+  --card-late: rgba(245, 158, 11, 0.08);
+  --card-pending: #121118;
+  --text-paid: #34d399;
+  --text-late: #fbbf24;
+  --shadow-purple: 0 15px 35px rgba(0, 0, 0, 0.6);
+  --shadow-warm: 0 10px 30px rgba(0, 0, 0, 0.4);
 }
 
 .login-container {
@@ -63,14 +101,14 @@
 }
 
 .login-card {
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--glass-bg);
   backdrop-filter: blur(20px);
   padding: 40px 24px;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-purple);
   width: 100%;
   max-width: 400px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  border: 1px solid var(--glass-border);
   animation: slideUp 1s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -86,7 +124,7 @@
   color: white;
   font-weight: 900;
   margin: 0 auto 32px;
-  box-shadow: 0 15px 35px rgba(255, 136, 17, 0.4);
+  box-shadow: 0 15px 35px rgba(230, 120, 10, 0.4);
   animation: float 5s infinite alternate ease-in-out;
 }
 
@@ -101,7 +139,7 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #e2e8f0;
+  background: var(--slate-200);
   transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
@@ -123,7 +161,7 @@
   height: 60px;
   border-radius: 18px;
   border: none;
-  background: white;
+  background: var(--card-bg);
   color: var(--primary);
   font-size: 22px;
   font-weight: 800;
@@ -201,10 +239,10 @@ body {
   padding: 0 24px;
   position: sticky;
   top: 0;
-  background: rgba(255, 255, 255, 0.75);
+  background: var(--glass-bg);
   backdrop-filter: blur(20px);
   z-index: 1000;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.03);
+  border-bottom: 1px solid var(--glass-border);
 }
 
 .header-actions {
@@ -217,8 +255,8 @@ body {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  border: 1px solid rgba(0, 0, 0, 0.04);
-  background: white;
+  border: 1px solid var(--glass-border);
+  background: var(--card-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -236,7 +274,7 @@ body {
 .icon-btn--active {
   color: var(--accent);
   border-color: rgba(255, 136, 17, 0.1);
-  background: #fff7ed;
+  background: var(--slate-50);
 }
 
 .notification-badge {
@@ -353,8 +391,8 @@ body {
 }
 
 .card {
-  background: var(--white);
-  border: 1px solid rgba(0, 0, 0, 0.03);
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   padding: 18px;
   display: flex;
@@ -368,7 +406,7 @@ body {
 
 .card:active {
   transform: scale(0.97);
-  background: var(--cream);
+  background: var(--slate-100);
 }
 
 .action-item {
@@ -438,6 +476,33 @@ body {
   opacity: 0.6;
 }
 
+.chart-card__period {
+  display: flex !important;
+  background: var(--slate-100);
+  border-radius: 12px;
+  gap: 4px;
+  padding: 4px;
+}
+
+.chart-card__period-btn {
+  flex: 1;
+  padding: 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.chart-card__period-btn--active {
+  background: var(--white) !important;
+  color: var(--primary) !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+}
+
 /* List Sections */
 .section {
   padding: 0 20px;
@@ -471,7 +536,7 @@ body {
   align-items: center;
   gap: 12px;
   padding: 20px 10px;
-  background: var(--white);
+  background: var(--card-bg);
   border-radius: var(--radius-md);
   border: 2px solid transparent;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.03);
@@ -525,8 +590,8 @@ body {
 .status-banner {
   margin: 24px 20px;
   padding: 16px;
-  background: #fff1f2;
-  border: 1px solid #ffe4e6;
+  background: var(--slate-50);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
@@ -560,8 +625,8 @@ body {
 
 /* Client/Item Cards */
 .card {
-  background: var(--white);
-  border: 1px solid var(--slate-100);
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   padding: 16px;
   display: flex;
@@ -646,12 +711,12 @@ body {
   width: 100%;
   max-width: 480px;
   height: 84px;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--glass-bg);
   backdrop-filter: blur(20px);
   display: flex;
   justify-content: space-around;
   align-items: center;
-  border-top: 1px solid var(--slate-100);
+  border-top: 1px solid var(--glass-border);
   padding: 0 10px 15px 10px;
   z-index: 2000;
 }
@@ -712,9 +777,9 @@ body {
 /* Forms */
 .form-card {
   padding: 24px;
-  border: 1px solid var(--slate-100);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
-  background: white;
+  background: var(--card-bg);
   box-shadow: var(--shadow-premium);
 }
 

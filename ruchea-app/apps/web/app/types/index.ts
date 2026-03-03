@@ -46,10 +46,10 @@ export interface Product {
     description: string;
     emoji: string;         // Placeholder visual, luego se reemplaza con imagenUrl
     imageUrl?: string;
-    price: number;         // Precio total
-    costPrice?: number;    // Precio de costo (solo visible para admin/dev)
+    price: number;         // Precio estimado de venta
+    costPrice?: number;    // Precio de compra original
     category: ProductCategory;
-    maxInstallments: number; // Máximo de cuotas posibles
+    maxInstallments?: number; // Obsoleto/opcional
     isActive: boolean;
     createdAt: string;
     updatedAt: string;
@@ -61,6 +61,11 @@ export type ProductCategory =
     | "cocina"
     | "entretenimiento"
     | "climatizacion"
+    | "sonido"
+    | "computacion"
+    | "telefonia"
+    | "hogar"
+    | "herramientas"
     | "limpieza"
     | "otros";
 
@@ -83,6 +88,7 @@ export interface Sale {
     remainingBalance: number;  // Saldo pendiente
     startDate: string;     // Fecha de inicio del contrato
     nextDueDate: string;   // Próxima fecha de pago
+    lateCount?: number;    // Cuotas en mora
     status: SaleStatus;
     createdAt: string;
     updatedAt: string;
@@ -201,7 +207,7 @@ export interface CreateProductDto {
     price: number;
     costPrice?: number;
     category: ProductCategory;
-    maxInstallments: number;
+    maxInstallments?: number;
 }
 
 export interface CreateSaleDto {

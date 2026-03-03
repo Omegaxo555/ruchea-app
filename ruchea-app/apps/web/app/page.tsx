@@ -1,15 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { OWNER, getGreeting, formatCurrency, formatBolivares, APP_CONFIG, PAYMENT_STATUS_CONFIG, formatDate } from "@/app/lib/constants";
-import { MOCK_CLIENTS, MOCK_PRODUCTS, MOCK_PENDING_PAYMENTS, MOCK_COMPLETED_PAYMENTS, MOCK_DASHBOARD, getClientById, MOCK_SALES, getSaleWithRelations, getInstallmentsForSale, MOCK_NOTIFICATIONS } from "@/app/lib/mock-data";
-import type { Client, Payment, Product, CurrencyDisplayMode, ExchangeRates, Sale, AppNotification, PaymentFrequency, CreateSaleDto, ProductCategory, CreateClientDto } from "@/app/types";
+import type { Client, Payment, Product, CurrencyDisplayMode, ExchangeRates, Sale, AppNotification, PaymentFrequency, CreateSaleDto, ProductCategory, CreateClientDto, CreateProductDto } from "@/app/types";
 import { fetchExchangeRates } from "@/app/services/exchange-rate";
-import { useEffect, useCallback } from "react";
 import { verifyUserPin, initDatabase, getSession, logoutAction } from "@/app/actions/auth";
 import { getProducts, createProduct, updateProduct, deleteProduct } from "@/app/actions/products";
-import { getClients, createClient, updateClient } from "@/app/actions/clients";
-import { getSales, createSale } from "@/app/actions/sales";
+import { getClients, createClient, updateClient, deleteClient } from "@/app/actions/clients";
+import { getSales, createSale, getSaleDetails, getPayments, deleteSale, togglePaymentStatus } from "@/app/actions/sales";
 import axios from 'axios';
 
 /* ─── SVG Icon Components ──────────────────────────────── */
@@ -213,6 +211,39 @@ const IconBriefcase = ({ size = 20, color = "currentColor", className }: { size?
 
 /* ─── Shared Components ────────────────────────────────── */
 
+const SegmentedProgressBar = ({ segments }: { segments: ('paid' | 'late' | 'pending')[] }) => {
+  const getColor = (status: 'paid' | 'late' | 'pending') => {
+    if (status === 'paid') return 'var(--mint)';
+    if (status === 'late') return 'var(--gold)';
+    return 'var(--slate-200)';
+  };
+
+  return (
+    <div style={{ display: 'flex', gap: 3, height: 6, width: '100%', marginTop: 8 }}>
+      {segments.map((status, i) => (
+        <div key={i} style={{
+          flex: 1,
+          background: getColor(status),
+          borderRadius: 1.5,
+          opacity: status === 'paid' ? 1 : 0.8,
+          boxShadow: status === 'pending' ? 'none' : 'inset 0 0 0 1px rgba(0,0,0,0.05)'
+        }} />
+      ))}
+    </div>
+  );
+};
+
+const generateSegments = (total: number, paid: number, lateCount: number = 0) => {
+  const segments: ('paid' | 'late' | 'pending')[] = [];
+
+  for (let i = 0; i < total; i++) {
+    if (i < paid) segments.push('paid');
+    else if (i < (paid + lateCount)) segments.push('late');
+    else segments.push('pending');
+  }
+  return segments;
+};
+
 const CurrencyValue = ({ amount, rates, mode }: { amount: number, rates: ExchangeRates | null, mode: CurrencyDisplayMode }) => {
   if (mode === "usd" || !rates) {
     return <span>{formatCurrency(amount)}</span>;
@@ -231,7 +262,7 @@ const CurrencyValue = ({ amount, rates, mode }: { amount: number, rates: Exchang
 
 /* ─── Page Components ──────────────────────────────────── */
 
-function NotificationView({ onBack }: { onBack: () => void }) {
+function NotificationView({ notifications, onBack }: { notifications: any[], onBack: () => void }) {
   return (
     <div className="fade-in">
       <div style={{ display: "flex", alignItems: "center", marginBottom: 24, gap: 12 }}>
@@ -242,15 +273,15 @@ function NotificationView({ onBack }: { onBack: () => void }) {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {MOCK_NOTIFICATIONS.map((not, i) => (
+        {notifications.map((not, i) => (
           <div key={not.id} className="card">
-            <div className="card-avatar">
-              {not.type === 'system_update' ? <IconInfo /> : <IconAlertCircle />}
+            <div className="card-avatar" style={{ background: 'var(--danger)', color: 'white' }}>
+              <IconAlertCircle />
             </div>
             <div className="card-body">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <span className="card-subtitle" style={{ fontSize: 9, textTransform: 'uppercase', fontWeight: 800 }}>
-                  {not.type === 'system_update' ? 'Sistema' : 'Cobranza'}
+                  Cobranza
                 </span>
                 {!not.read && <div style={{ width: 6, height: 6, background: "var(--danger)", borderRadius: "50%" }} />}
               </div>
@@ -262,6 +293,9 @@ function NotificationView({ onBack }: { onBack: () => void }) {
             </div>
           </div>
         ))}
+        {notifications.length === 0 && (
+          <div className="card" style={{ opacity: 0.5, justifyContent: 'center' }}>No hay notificaciones pendientes.</div>
+        )}
       </div>
     </div>
   );
@@ -375,15 +409,36 @@ function ClientFormView({ client, onBack, onSave }: { client?: Client | null, on
           />
         </div>
 
-        <button
-          className="btn btn-primary"
-          style={{ marginTop: 12 }}
-          onClick={handleSubmit}
-          disabled={loading}
-        >
-          <IconCheck />
-          {loading ? "Guardando..." : (client ? "Actualizar Datos" : "Registrar Cliente")}
-        </button>
+        <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
+          <button
+            className="btn btn-primary"
+            style={{ flex: 1 }}
+            onClick={handleSubmit}
+            disabled={loading}
+          >
+            <IconCheck />
+            {loading ? "Guardando..." : (client ? "Actualizar Datos" : "Registrar Cliente")}
+          </button>
+
+          {client && (
+            <button
+              className="btn"
+              style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', width: 48, padding: 0, justifyContent: 'center' }}
+              onClick={async () => {
+                if (confirm("¿Deseas eliminar a este cliente? Esto no será posible si tiene ventas asociadas.")) {
+                  setLoading(true);
+                  const res = await deleteClient(client.id);
+                  if (res.success) onSave();
+                  else alert(res.error);
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+            >
+              <IconTrash />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -393,11 +448,34 @@ function ProductFormView({ product, onBack, onSave }: { product?: Product | null
   const [formData, setFormData] = useState({
     name: product?.name || "",
     price: product?.price || 0,
-    maxInstallments: product?.maxInstallments || 12,
+    costPrice: product?.costPrice || 0,
     category: (product?.category as ProductCategory) || "otros",
     emoji: product?.emoji || "📦",
     description: product?.description || ""
   });
+
+  const categoryEmojis: Record<ProductCategory, string> = {
+    refrigeracion: "❄️",
+    lavado: "🧺",
+    cocina: "🍳",
+    entretenimiento: "📺",
+    sonido: "🔊",
+    computacion: "💻",
+    telefonia: "📱",
+    climatizacion: "🌡️",
+    hogar: "🏠",
+    herramientas: "🛠️",
+    limpieza: "🧹",
+    otros: "📦"
+  };
+
+  const handleCategoryChange = (cat: ProductCategory) => {
+    setFormData(prev => ({
+      ...prev,
+      category: cat,
+      emoji: categoryEmojis[cat] || prev.emoji
+    }));
+  };
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -415,13 +493,13 @@ function ProductFormView({ product, onBack, onSave }: { product?: Product | null
 
     setLoading(true);
     try {
-      const dto = {
+      const dto: CreateProductDto = {
         name: formData.name,
         description: formData.description,
         emoji: formData.emoji,
         price: formData.price,
-        category: formData.category,
-        maxInstallments: formData.maxInstallments
+        costPrice: formData.costPrice,
+        category: formData.category
       };
 
       if (product?.id) {
@@ -471,14 +549,19 @@ function ProductFormView({ product, onBack, onSave }: { product?: Product | null
           <select
             className="input"
             value={formData.category}
-            onChange={e => setFormData({ ...formData, category: e.target.value as ProductCategory })}
+            onChange={e => handleCategoryChange(e.target.value as ProductCategory)}
             disabled={loading}
           >
             <option value="refrigeracion">Refrigeración</option>
             <option value="lavado">Lavado</option>
             <option value="cocina">Cocina</option>
             <option value="entretenimiento">Entretenimiento</option>
+            <option value="sonido">Audio y Sonido</option>
+            <option value="computacion">Computación</option>
+            <option value="telefonia">Telefonía</option>
             <option value="climatizacion">Climatización</option>
+            <option value="hogar">Hogar / Muebles</option>
+            <option value="herramientas">Herramientas</option>
             <option value="limpieza">Limpieza</option>
             <option value="otros">Otros</option>
           </select>
@@ -498,7 +581,20 @@ function ProductFormView({ product, onBack, onSave }: { product?: Product | null
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div className="field">
-            <label className="label">Precio ($)</label>
+            <label className="label">Precio Compra ($)</label>
+            <input
+              type="number"
+              className="input"
+              value={isNaN(formData.costPrice) ? "" : formData.costPrice}
+              onChange={e => {
+                const val = parseFloat(e.target.value);
+                setFormData({ ...formData, costPrice: isNaN(val) ? 0 : val });
+              }}
+              disabled={loading}
+            />
+          </div>
+          <div className="field">
+            <label className="label">Precio Est. Venta ($)</label>
             <input
               type="number"
               className="input"
@@ -510,29 +606,38 @@ function ProductFormView({ product, onBack, onSave }: { product?: Product | null
               disabled={loading}
             />
           </div>
-          <div className="field">
-            <label className="label">Cuotas Máx.</label>
-            <input
-              type="number"
-              className="input"
-              value={isNaN(formData.maxInstallments) ? "" : formData.maxInstallments}
-              onChange={e => {
-                const val = parseInt(e.target.value);
-                setFormData({ ...formData, maxInstallments: isNaN(val) ? 0 : val });
-              }}
-              disabled={loading}
-            />
-          </div>
         </div>
 
-        <button
-          className="btn btn-primary"
-          style={{ marginTop: 12 }}
-          onClick={handleSubmit}
-          disabled={loading}
-        >
-          {loading ? "Guardando..." : (product ? "Actualizar Producto" : "Guardar en Catálogo")}
-        </button>
+        <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
+          <button
+            className="btn btn-primary"
+            style={{ flex: 1 }}
+            onClick={handleSubmit}
+            disabled={loading}
+          >
+            <IconCheck />
+            {loading ? "Guardando..." : (product ? "Actualizar Producto" : "Guardar en Catálogo")}
+          </button>
+
+          {product && (
+            <button
+              className="btn"
+              style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', width: 48, padding: 0, justifyContent: 'center' }}
+              onClick={async () => {
+                if (confirm("¿Seguro que deseas eliminar este producto?")) {
+                  setLoading(true);
+                  const res = await deleteProduct(product.id);
+                  if (res.success) onSave();
+                  else alert(res.error);
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+            >
+              <IconTrash />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -552,9 +657,25 @@ function SaleFormView({ products, clients, onBack, onSave }: { products: Product
 
   const [loading, setLoading] = useState(false);
 
+  const selectedProduct = products.find(p => p.id === formData.productId);
+
+  const handleProductChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const pId = e.target.value;
+    const prod = products.find(p => p.id === pId);
+    setFormData({
+      ...formData,
+      productId: pId,
+      totalAmount: prod ? prod.price : 0
+    });
+  };
+
   const handleSubmit = async () => {
     if (!formData.clientId || !formData.productId) {
       alert("Selecciona cliente y producto");
+      return;
+    }
+    if (formData.totalAmount <= 0 || formData.installments <= 0) {
+      alert("El precio de venta y cuotas deben ser mayores a 0");
       return;
     }
 
@@ -597,7 +718,7 @@ function SaleFormView({ products, clients, onBack, onSave }: { products: Product
           <select
             className="input"
             value={formData.productId}
-            onChange={e => setFormData({ ...formData, productId: e.target.value })}
+            onChange={handleProductChange}
           >
             <option value="">Seleccionar del catálogo...</option>
             {products.map((p: Product) => (
@@ -606,9 +727,59 @@ function SaleFormView({ products, clients, onBack, onSave }: { products: Product
           </select>
         </div>
 
+        {selectedProduct && (
+          <div className="card" style={{ marginBottom: 16, border: '1px solid var(--primary-light)', background: 'var(--slate-50)' }}>
+            <div className="card-avatar" style={{ background: 'var(--white)', border: '1px solid var(--glass-border)' }}>{selectedProduct.emoji}</div>
+            <div className="card-body">
+              <div className="card-title">{selectedProduct.name}</div>
+              <div className="card-subtitle">{selectedProduct.category.toUpperCase()}</div>
+              <div style={{ fontSize: 11, marginTop: 4, color: 'var(--slate-400)' }}>{selectedProduct.description}</div>
+            </div>
+          </div>
+        )}
+
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div className="field">
-            <label className="label">Frecuencia Pago</label>
+            <label className="label">Precio Venta ($)</label>
+            <input
+              type="number"
+              className="input"
+              value={isNaN(formData.totalAmount) ? "" : formData.totalAmount}
+              onChange={e => {
+                const val = parseFloat(e.target.value);
+                setFormData({ ...formData, totalAmount: isNaN(val) ? 0 : val });
+              }}
+            />
+          </div>
+          <div className="field">
+            <label className="label">Total Cuotas</label>
+            <input
+              type="number"
+              className="input"
+              value={isNaN(formData.installments) ? "" : formData.installments}
+              onChange={e => {
+                const val = parseInt(e.target.value);
+                setFormData({ ...formData, installments: isNaN(val) ? 0 : val });
+              }}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div className="field">
+            <label className="label">Pago Inicial ($)</label>
+            <input
+              type="number"
+              className="input"
+              value={isNaN(formData.downPayment) ? "" : formData.downPayment}
+              onChange={e => {
+                const val = parseFloat(e.target.value);
+                setFormData({ ...formData, downPayment: isNaN(val) ? 0 : val });
+              }}
+            />
+          </div>
+          <div className="field">
+            <label className="label">Frecuencia</label>
             <select
               className="input"
               value={formData.frequency}
@@ -619,15 +790,16 @@ function SaleFormView({ products, clients, onBack, onSave }: { products: Product
               <option value="weekly">Semanal</option>
             </select>
           </div>
-          <div className="field">
-            <label className="label">Fecha Inicio</label>
-            <input
-              type="date"
-              className="input"
-              value={formData.startDate}
-              onChange={e => setFormData({ ...formData, startDate: e.target.value })}
-            />
-          </div>
+        </div>
+
+        <div className="field">
+          <label className="label">Fecha Inicio</label>
+          <input
+            type="date"
+            className="input"
+            value={formData.startDate}
+            onChange={e => setFormData({ ...formData, startDate: e.target.value })}
+          />
         </div>
 
         <button
@@ -644,12 +816,25 @@ function SaleFormView({ products, clients, onBack, onSave }: { products: Product
   );
 }
 
-function SaleDetailView({ saleId, rates, mode, onBack }: { saleId: string, rates: ExchangeRates | null, mode: CurrencyDisplayMode, onBack: () => void }) {
-  const baseSale = MOCK_SALES.find(s => s.id === saleId);
-  if (!baseSale) return <div className="fade-in">Cargando...</div>;
+function SaleDetailView({ saleId, rates, mode, onBack, onRefresh }: { saleId: string, rates: ExchangeRates | null, mode: CurrencyDisplayMode, onBack: () => void, onRefresh?: () => void }) {
+  const [data, setData] = useState<{ sale: Sale, payments: Payment[] } | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const sale = getSaleWithRelations(baseSale);
-  const installments = getInstallmentsForSale(saleId);
+  useEffect(() => {
+    getSaleDetails(saleId).then(res => {
+      if (res.success && res.data) setData(res.data);
+      setLoading(false);
+    });
+  }, [saleId]);
+
+  if (loading || !data) return <div className="fade-in" style={{ padding: 20 }}>Cargando detalles de la venta...</div>;
+
+  const { sale, payments: installments } = data;
+  const product = sale.product;
+  const costPrice = product?.costPrice || 0;
+  const projectedProfit = sale.totalAmount - costPrice;
+  const collectedAmount = sale.totalAmount - sale.remainingBalance;
+  const currentProfit = collectedAmount - costPrice;
 
   return (
     <div className="fade-in">
@@ -657,21 +842,64 @@ function SaleDetailView({ saleId, rates, mode, onBack }: { saleId: string, rates
         <button onClick={onBack} className="icon-btn">
           <IconChevronLeft />
         </button>
-        <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--primary)", margin: 0 }}>Historial de Pago</h2>
+        <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--primary)", margin: 0, flex: 1 }}>Historial de Pago</h2>
+        <button
+          className="icon-btn"
+          style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }}
+          onClick={async () => {
+            if (confirm("¿Estás seguro de que deseas ELIMINAR este contrato de venta y todos sus registros de pago?")) {
+              const res = await deleteSale(saleId);
+              if (res.success) {
+                if (onRefresh) onRefresh();
+                else onBack();
+              } else {
+                alert("Error al eliminar la venta");
+              }
+            }
+          }}
+        >
+          <IconTrash size={18} />
+        </button>
       </div>
 
-      <div className="card" style={{ marginBottom: 24 }}>
+      <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-avatar">{sale.client?.initials}</div>
         <div className="card-body">
           <div className="card-title">{sale.client?.firstName} {sale.client?.lastName}</div>
-          <div className="card-subtitle">{sale.product?.name}</div>
+          <div className="card-subtitle">Cliente</div>
           <div style={{ fontSize: 10, color: 'var(--slate-400)', marginTop: 4 }}>
             Iniciado el {formatDate(sale.startDate)}
           </div>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
+      {product && (
+        <div className="card" style={{ marginBottom: 24, border: '1px solid var(--primary-light)', background: 'var(--slate-50)' }}>
+          <div className="card-avatar" style={{ background: 'var(--white)', border: '1px solid var(--glass-border)' }}>{product.emoji || '📦'}</div>
+          <div className="card-body">
+            <div className="card-title">{product.name}</div>
+            <div className="card-subtitle" style={{ fontSize: 11, marginTop: 2, color: 'var(--slate-600)' }}>{product.description || "Sin descripción"}</div>
+            <div style={{ fontSize: 10, marginTop: 6 }}>
+              Costo: <strong><CurrencyValue amount={costPrice} rates={rates} mode={mode} /></strong> | Venta: <strong><CurrencyValue amount={product.price || 0} rates={rates} mode={mode} /></strong>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {sale.downPayment > 0 && (
+        <div className="card" style={{ marginBottom: 12, borderLeft: '4px solid var(--accent)' }}>
+          <div className="card-body">
+            <div className="card-title" style={{ fontSize: 13 }}>Inicial Entregada</div>
+          </div>
+          <div className="card-stat">
+            <div className="card-val" style={{ fontSize: 16, color: 'var(--accent)' }}>
+              <CurrencyValue amount={sale.downPayment} rates={rates} mode={mode} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
         <div className="card" style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 16 }}>
           <span className="card-subtitle" style={{ fontSize: 9 }}>TOTAL FINANCIADO</span>
           <div className="card-val" style={{ fontSize: 18, marginTop: 4 }}>
@@ -686,32 +914,81 @@ function SaleDetailView({ saleId, rates, mode, onBack }: { saleId: string, rates
         </div>
       </div>
 
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
+        <div className="card" style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 16, borderLeft: '4px solid var(--primary)' }}>
+          <span className="card-subtitle" style={{ fontSize: 9 }}>GANANCIA PROYECTA</span>
+          <div className="card-val" style={{ fontSize: 18, marginTop: 4 }}>
+            <CurrencyValue amount={projectedProfit} rates={rates} mode={mode} />
+          </div>
+        </div>
+        <div className="card" style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 16, borderLeft: currentProfit >= 0 ? '4px solid #10b981' : '4px solid var(--danger)' }}>
+          <span className="card-subtitle" style={{ fontSize: 9 }}>GANANCIA TOMADA</span>
+          <div className="card-val" style={{ fontSize: 18, marginTop: 4 }}>
+            <CurrencyValue amount={currentProfit} rates={rates} mode={mode} />
+          </div>
+        </div>
+      </div>
+
       <div className="section-header">
         <h3>Cronograma de Cuotas</h3>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <SegmentedProgressBar segments={installments.map(p => p.isPaid ? 'paid' : (p.daysLate > 0 ? 'late' : 'pending'))} />
+        </div>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {installments.map((inst, i) => (
-          <div key={inst.id} className="card" style={{ background: inst.isPaid ? 'var(--slate-50)' : 'white', opacity: inst.isPaid ? 0.7 : 1 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: inst.isPaid ? 'var(--slate-100)' : 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, color: inst.isPaid ? 'var(--slate-400)' : 'var(--primary)' }}>
-              {inst.installmentNumber}
-            </div>
-            <div className="card-body">
-              <div className="card-title" style={{ fontSize: 13 }}>Cupo de {formatDate(inst.dueDate)}</div>
-              <div className="card-subtitle" style={{ fontSize: 10 }}>
-                {inst.isPaid ? 'Completado' : (inst.daysLate > 0 ? `Retraso de ${inst.daysLate} días` : 'Próximo vencimiento')}
+        {installments.map((inst, i) => {
+          const status = inst.isPaid ? 'paid' : (inst.daysLate > 0 ? 'late' : 'pending');
+          const statusColors = {
+            paid: { bg: 'var(--card-paid)', text: 'var(--text-paid)', tag: '#d1fae5', tagTxt: '#065f46' },
+            late: { bg: 'var(--card-late)', text: 'var(--text-late)', tag: '#fef3c7', tagTxt: '#92400e' },
+            pending: { bg: 'var(--card-pending)', text: 'var(--primary)', tag: 'var(--slate-100)', tagTxt: 'var(--text-muted)' }
+          };
+          const colors = statusColors[status];
+
+          return (
+            <div
+              key={inst.id}
+              className="card"
+              onClick={async (e) => {
+                const newPaidStatus = !inst.isPaid;
+                const res = await togglePaymentStatus(inst.id, newPaidStatus);
+                if (res.success) {
+                  const detailRes = await getSaleDetails(saleId);
+                  if (detailRes.success && detailRes.data) setData(detailRes.data);
+                  if (onRefresh) onRefresh();
+                } else {
+                  alert(res.error);
+                }
+              }}
+              style={{
+                background: colors.bg,
+                border: status !== 'pending' ? `1px solid ${colors.tag}66` : '1px solid var(--glass-border)',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                opacity: status === 'paid' ? 0.85 : 1
+              }}
+            >
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: inst.isPaid ? 'var(--mint)' : (inst.daysLate > 0 ? 'var(--gold)' : 'var(--slate-50)'), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 900, color: inst.isPaid || inst.daysLate > 0 ? 'white' : 'var(--primary)', boxShadow: '0 4px 8px rgba(0,0,0,0.05)' }}>
+                {inst.installmentNumber}
+              </div>
+              <div className="card-body">
+                <div className="card-title" style={{ fontSize: 14, color: colors.text }}>Cupo del {formatDate(inst.dueDate)}</div>
+                <div className="card-subtitle" style={{ fontSize: 10, opacity: 0.8 }}>
+                  {inst.isPaid ? 'Cobro recibido' : (inst.daysLate > 0 ? `Atrasado por ${inst.daysLate} ${inst.daysLate === 1 ? 'día' : 'días'}` : 'Vence pronto')}
+                </div>
+              </div>
+              <div className="card-stat">
+                <div className="card-val" style={{ color: colors.text }}>
+                  <CurrencyValue amount={inst.amount} rates={rates} mode={mode} />
+                </div>
+                <div style={{ background: colors.tag, color: colors.tagTxt }} className="card-tag">
+                  {inst.isPaid ? 'Pagado' : (inst.daysLate > 0 ? 'Mora' : 'Pendiente')}
+                </div>
               </div>
             </div>
-            <div className="card-stat">
-              <div className="card-val">
-                <CurrencyValue amount={inst.amount} rates={rates} mode={mode} />
-              </div>
-              <div className={`card-tag tag-${inst.isPaid ? 'success' : (inst.daysLate > 0 ? 'danger' : 'warning')}`}>
-                {inst.isPaid ? 'Pagado' : (inst.daysLate > 0 ? 'Mora' : 'Pendiente')}
-              </div>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div style={{ height: 40 }} />
     </div>
@@ -723,27 +1000,36 @@ function HomePage({
   clients,
   products,
   sales,
+  payments,
   rates,
   mode,
   onSelectSale,
   onNavigateToProducts,
   onAddSale,
   onAddClient,
-  onAddProduct
+  onAddProduct,
+  onNavigateToMetrics
 }: {
   user: any,
   clients: Client[],
   products: Product[],
   sales: Sale[],
+  payments: any[],
   rates: ExchangeRates | null,
   mode: CurrencyDisplayMode,
   onSelectSale: (id: string) => void,
   onNavigateToProducts: () => void,
   onAddSale: () => void,
   onAddClient: () => void,
-  onAddProduct: () => void
+  onAddProduct: () => void,
+  onNavigateToMetrics: () => void
 }) {
-  const stats = MOCK_DASHBOARD;
+  const totalClients = clients.length;
+  const pendingPayments = payments.filter((p: any) => !p.isPaid).length;
+  const overdueCount = payments.filter((p: any) => !p.isPaid && p.daysLate > 0).length;
+  const overdueAmount = payments.filter((p: any) => !p.isPaid && p.daysLate > 0).reduce((a: number, b: any) => a + b.amount, 0);
+  const totalCollected = sales.reduce((a, s) => a + s.downPayment, 0) + payments.filter((p: any) => p.isPaid).reduce((a: number, b: any) => a + b.amount, 0);
+  const stats = { totalClients, pendingPayments, overdueCount, overdueAmount, totalCollected };
 
   return (
     <div className="fade-in">
@@ -788,7 +1074,7 @@ function HomePage({
           <div className="action-icon icon-emerald"><IconPackage /></div>
           <span className="action-label">Producto</span>
         </button>
-        <button className="action-item" style={{ animationDelay: '0.4s' }}>
+        <button className="action-item" onClick={onNavigateToMetrics} style={{ animationDelay: '0.4s' }}>
           <div className="action-icon icon-amber"><IconBarChart /></div>
           <span className="action-label">Métricas</span>
         </button>
@@ -847,11 +1133,14 @@ function HomePage({
   );
 }
 
-function ClientsPage({ clients, rates, mode, onSelectSale, onAddClient, onEditClient }: { clients: Client[], rates: ExchangeRates | null, mode: CurrencyDisplayMode, onSelectSale: (id: string) => void, onAddClient: () => void, onEditClient: (c: Client) => void }) {
+function ClientsPage({ clients, sales, rates, mode, onSelectSale, onAddClient, onEditClient }: { clients: Client[], sales: Sale[], rates: ExchangeRates | null, mode: CurrencyDisplayMode, onSelectSale: (id: string) => void, onAddClient: () => void, onEditClient: (c: Client) => void }) {
   const clientsWithProgress = clients.map((client: Client) => {
+    const clientSales = sales.filter(s => String(s.clientId) === String(client.id));
+    const activeSalesCount = clientSales.filter(s => s.status === 'active').length;
     return {
       ...client,
-      progress: 0, // En un futuro calcular basado en ventas reales
+      activeSalesCount,
+      progress: 0,
     };
   });
 
@@ -873,26 +1162,35 @@ function ClientsPage({ clients, rates, mode, onSelectSale, onAddClient, onEditCl
         {clientsWithProgress.map((c: any) => {
           const statusCfg = PAYMENT_STATUS_CONFIG[c.status as keyof typeof PAYMENT_STATUS_CONFIG] || PAYMENT_STATUS_CONFIG["on-time"];
           return (
-            <div key={c.id} className="card" onClick={() => onEditClient(c)}>
-              <div className="card-avatar">{c.initials}</div>
-              <div className="card-body">
-                <div className="card-title">{c.firstName} {c.lastName}</div>
-                <div className="card-subtitle" style={{ marginBottom: 6 }}>{c.product}</div>
-                <div style={{ height: 4, borderRadius: 2, background: "var(--slate-100)", overflow: "hidden" }}>
-                  <div style={{
-                    height: "100%",
-                    width: `${c.progress}%`,
-                    background: c.status === "late" ? "var(--danger)" : "var(--primary)",
-                  }} />
+            <div key={c.id} className="card" onClick={() => onEditClient(c)} style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+              <div style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 12 }}>
+                <div className="card-avatar">{c.initials}</div>
+                <div className="card-body">
+                  <div className="card-title">{c.firstName} {c.lastName}</div>
+                  <div className="card-subtitle">
+                    {c.activeSalesCount > 0 ? `${c.activeSalesCount} Venta(s) Activa(s)` : 'Sin ventas activas'}
+                  </div>
+                </div>
+                <div className="card-stat">
+                  <div className={`card-tag tag-${c.status === 'on-time' ? 'success' : 'danger'}`}>
+                    {statusCfg.label}
+                  </div>
                 </div>
               </div>
-              <div className="card-stat">
-                <div className="card-val">
-                  <CurrencyValue amount={c.installmentAmount} rates={rates} mode={mode} />
-                </div>
-                <div className={`card-tag tag-${c.status === 'on-time' ? 'success' : 'danger'}`}>
-                  {statusCfg.label}
-                </div>
+
+              <div style={{ width: '100%', marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {sales.filter(s => String(s.clientId) === String(c.id) && s.status === 'active').map(sale => {
+                  const segments = generateSegments(sale.installments, sale.paidInstallments, sale.lateCount);
+                  return (
+                    <div key={sale.id} style={{ width: '100%' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
+                        <span>{sale.product?.name}</span>
+                        <span>{sale.paidInstallments}/{sale.installments} cuotas</span>
+                      </div>
+                      <SegmentedProgressBar segments={segments} />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );
@@ -933,9 +1231,9 @@ function ProductsPage({ products, rates, mode, onAddProduct, onEditProduct }: { 
               <CurrencyValue amount={product.price} rates={rates} mode={mode} />
             </div>
             <div className="card-subtitle" style={{ fontSize: 10, marginTop: 4 }}>
-              Hasta {product.maxInstallments} cuotas
+              Costo: <CurrencyValue amount={product.costPrice || 0} rates={rates} mode={mode} />
             </div>
-            <div className="card-tag tag-success" style={{ marginTop: 8, fontSize: 8 }}>Bajo pedido</div>
+            <div className="card-tag tag-success" style={{ marginTop: 8, fontSize: 8 }}>Venta estimada: <CurrencyValue amount={product.price} rates={rates} mode={mode} /></div>
           </div>
         ))}
       </div>
@@ -944,75 +1242,79 @@ function ProductsPage({ products, rates, mode, onAddProduct, onEditProduct }: { 
   );
 }
 
-function PaymentsPage({ rates, mode }: { rates: ExchangeRates | null, mode: CurrencyDisplayMode }) {
-  const [activeTab, setActiveTab] = useState<"pending" | "completed">("pending");
+function PaymentsPage({ payments, sales, rates, mode, onSelectSale }: { payments: any[], sales: Sale[], rates: ExchangeRates | null, mode: CurrencyDisplayMode, onSelectSale: (id: string) => void }) {
+  const [activeTab, setActiveTab] = useState<"active" | "completed">("active");
 
-  const pendingPayments = MOCK_PENDING_PAYMENTS.map(p => {
-    const client = getClientById(p.clientId);
-    return { ...p, client };
-  });
-
-  const completedPayments = MOCK_COMPLETED_PAYMENTS.map(p => {
-    const client = getClientById(p.clientId);
-    return { ...p, client };
-  });
+  const filteredSales = sales.filter(s => activeTab === "active" ? s.status === 'active' : s.status === 'completed');
 
   return (
     <div className="fade-in">
-      <div className="chart-card__period" style={{ marginBottom: 24, padding: 4 }}>
+      <div className="chart-card__period" style={{ marginBottom: 24 }}>
         <button
-          className={activeTab === "pending" ? "chart-card__period-btn--active" : ""}
-          onClick={() => setActiveTab("pending")}
-          style={{ flex: 1, textAlign: "center" }}
+          className={`chart-card__period-btn ${activeTab === "active" ? "chart-card__period-btn--active" : ""}`}
+          onClick={() => setActiveTab("active")}
         >
-          Pendientes
+          Pagos
         </button>
         <button
-          className={activeTab === "completed" ? "chart-card__period-btn--active" : ""}
+          className={`chart-card__period-btn ${activeTab === "completed" ? "chart-card__period-btn--active" : ""}`}
           onClick={() => setActiveTab("completed")}
-          style={{ flex: 1, textAlign: "center" }}
         >
           Cobrados
         </button>
       </div>
 
       <div className="section-header">
-        <h3>{activeTab === "pending" ? "Cobros Pendientes" : "Historial de Cobros"}</h3>
+        <h3>{activeTab === "active" ? "Ventas en Curso" : "Ventas Finalizadas"}</h3>
       </div>
 
       <div className="section">
-        {(activeTab === "pending" ? pendingPayments : completedPayments).map((p: any) => (
-          <div key={p.id} className="card">
-            <div className={`card-avatar ${p.daysLate > 0 ? 'bg-danger' : 'bg-primary'}`}>{p.client?.initials || "??"}</div>
-            <div className="card-body">
-              <div className="card-title">{p.client?.firstName} {p.client?.lastName}</div>
-              <div className="card-subtitle">
-                {activeTab === "pending" ? `Vence el ${formatDate(p.dueDate)}` : `Cobrado el ${formatDate(p.paidDate)}`}
+        {filteredSales.map((sale: Sale) => {
+          const segments = generateSegments(sale.installments, sale.paidInstallments, sale.lateCount);
+          return (
+            <div key={sale.id} className="card" onClick={() => onSelectSale(sale.id)} style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+              <div style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 12 }}>
+                <div className="card-avatar">{sale.client?.initials || "??"}</div>
+                <div className="card-body">
+                  <div className="card-title">{sale.client?.firstName} {sale.client?.lastName}</div>
+                  <div className="card-subtitle">{sale.product?.name}</div>
+                </div>
+                <div className="card-stat">
+                  <div className="card-val" style={{ fontSize: 13 }}>
+                    <CurrencyValue amount={sale.installmentAmount} rates={rates} mode={mode} />
+                  </div>
+                  <div style={{ background: 'var(--slate-100)', color: 'var(--text-muted)', fontSize: 10, padding: '2px 8px', borderRadius: 4, fontWeight: 800 }}>
+                    {sale.paidInstallments}/{sale.installments}
+                  </div>
+                </div>
+              </div>
+              <div style={{ width: '100%', marginTop: 8 }}>
+                <SegmentedProgressBar segments={segments} />
               </div>
             </div>
-            <div className="card-stat">
-              <div className="card-val">
-                <CurrencyValue amount={p.amount} rates={rates} mode={mode} />
-              </div>
-              <div className={`card-tag tag-${p.status === 'paid' ? 'success' : (p.daysLate > 0 ? 'danger' : 'warning')}`}>
-                {p.status === 'paid' ? 'Pagado' : (p.daysLate > 0 ? `${p.daysLate}d atraso` : 'Hoy')}
-              </div>
-            </div>
-          </div>
-        ))}
+          );
+        })}
+        {filteredSales.length === 0 && (
+          <div className="card" style={{ opacity: 0.5, justifyContent: 'center' }}>No hay ventas en este apartado</div>
+        )}
       </div>
 
     </div>
   );
 }
 
-function ProfilePage({ user, rates, mode, onNavigateToProducts, onLogout }: { user: any, rates: ExchangeRates | null, mode: CurrencyDisplayMode, onNavigateToProducts: () => void, onLogout: () => void }) {
-  const stats = MOCK_DASHBOARD;
+function ProfilePage({ user, clients, payments, rates, mode, onNavigateToProducts, onNavigateToMetrics, onNavigateToSettings, onLogout }: { user: any, clients: Client[], payments: any[], rates: ExchangeRates | null, mode: CurrencyDisplayMode, onNavigateToProducts: () => void, onNavigateToMetrics: () => void, onNavigateToSettings: () => void, onLogout: () => void }) {
+  const totalClients = clients.length;
+  const pendingPayments = payments.filter((p: any) => !p.isPaid).length;
+  const overdueCount = payments.filter((p: any) => !p.isPaid && p.daysLate > 0).length;
+  const overdueAmount = payments.filter((p: any) => !p.isPaid && p.daysLate > 0).reduce((a: number, b: any) => a + b.amount, 0);
+  const totalCollected = payments.filter((p: any) => p.isPaid).reduce((a: number, b: any) => a + b.amount, 0);
+  const stats = { totalClients, pendingPayments, overdueCount, overdueAmount, totalCollected };
 
   const menuItems = [
     { icon: <IconPackage />, label: "Catálogo de Productos", subtitle: "Gestionar inventario", action: onNavigateToProducts },
-    { icon: <IconBarChart />, label: "Métricas de Negocio", subtitle: "Ver reportes y estadísticas" },
-    { icon: <IconSettings />, label: "Configuración", subtitle: "Preferencias del sistema" },
+    { icon: <IconBarChart />, label: "Métricas de Negocio", subtitle: "Ver reportes y estadísticas", action: onNavigateToMetrics },
+    { icon: <IconSettings />, label: "Configuración", subtitle: "Preferencias del sistema", action: onNavigateToSettings },
     { icon: <IconLogOut />, label: "Cerrar Sesión", subtitle: "Salir de la cuenta empresarial", action: onLogout },
   ];
 
@@ -1066,7 +1368,7 @@ function ProfilePage({ user, rates, mode, onNavigateToProducts, onLogout }: { us
 
       <div className="section">
         {menuItems.map((item, i) => (
-          <div key={i} className="card" onClick={item.action} style={{ cursor: item.action ? 'pointer' : 'default' }}>
+          <div key={i} className="card" onClick={item.action} style={{ cursor: 'pointer' }}>
             <div className="card-avatar" style={{ background: 'var(--slate-100)', color: 'var(--primary)' }}>
               {item.icon}
             </div>
@@ -1081,7 +1383,7 @@ function ProfilePage({ user, rates, mode, onNavigateToProducts, onLogout }: { us
 
       <div className="section" style={{ marginTop: 8 }}>
         <div style={{
-          background: 'rgba(255, 255, 255, 0.6)',
+          background: 'var(--white)',
           backdropFilter: 'blur(10px)',
           borderRadius: 'var(--radius-md)',
           padding: 20,
@@ -1097,14 +1399,14 @@ function ProfilePage({ user, rates, mode, onNavigateToProducts, onLogout }: { us
               <span style={{ fontSize: 14, color: 'var(--primary)', fontWeight: 500 }}>Tasa BCV</span>
               <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--accent)' }}>{rates?.bcv.toFixed(2)} VES</span>
             </div>
-            <div style={{ height: 1, background: 'rgba(0,0,0,0.05)' }} />
+            <div style={{ height: 1, background: 'var(--slate-100)', opacity: 0.5 }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 14, color: 'var(--primary)', fontWeight: 500 }}>Tasa Paralelo</span>
               <span style={{ fontSize: 15, fontWeight: 800, color: '#d97706' }}>{rates?.paralelo.toFixed(2)} VES</span>
             </div>
           </div>
 
-          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid rgba(0,0,0,0.05)' }}>
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--slate-100)', opacity: 0.9 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
               <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Versión App</span>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)' }}>{APP_CONFIG.version} (Premium)</span>
@@ -1120,6 +1422,112 @@ function ProfilePage({ user, rates, mode, onNavigateToProducts, onLogout }: { us
       </div>
 
 
+    </div>
+  );
+}
+
+function SettingsPage({
+  mode,
+  setMode,
+  rates,
+  isDarkMode,
+  toggleDarkMode,
+  onBack
+}: {
+  mode: CurrencyDisplayMode,
+  setMode: (m: CurrencyDisplayMode) => void,
+  rates: ExchangeRates | null,
+  isDarkMode: boolean,
+  toggleDarkMode: () => void,
+  onBack: () => void
+}) {
+  return (
+    <div className="fade-in">
+      <div style={{ display: "flex", alignItems: "center", marginBottom: 24, gap: 12 }}>
+        <button onClick={onBack} className="icon-btn">
+          <IconChevronLeft />
+        </button>
+        <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--primary)", margin: 0 }}>Configuración</h2>
+      </div>
+
+      <div className="section-header">
+        <h3>Moneda de Visualización</h3>
+      </div>
+      <div className="card" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 12 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
+          <input type="radio" name="displayMode" checked={mode === 'usd'} onChange={() => setMode('usd')} />
+          <span>Dólares (USD)</span>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
+          <input type="radio" name="displayMode" checked={mode === 'ves-bcv'} onChange={() => setMode('ves-bcv')} />
+          <span>Bolívares (Tasa BCV: {rates?.bcv.toFixed(2)})</span>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
+          <input type="radio" name="displayMode" checked={mode === 'ves-paralelo'} onChange={() => setMode('ves-paralelo')} />
+          <span>Bolívares (Tasa Paralelo: {rates?.paralelo.toFixed(2)})</span>
+        </label>
+      </div>
+
+      <div className="section-header" style={{ marginTop: 24 }}>
+        <h3>Apariencia</h3>
+      </div>
+      <div className="card" style={{ justifyContent: 'space-between', cursor: 'pointer' }} onClick={toggleDarkMode}>
+        <span>Modo Oscuro</span>
+        <div style={{ width: 40, height: 24, borderRadius: 12, background: isDarkMode ? 'var(--accent)' : 'var(--slate-200)', position: 'relative' }}>
+          <div style={{ width: 20, height: 20, borderRadius: 10, background: 'var(--white)', position: 'absolute', top: 2, left: isDarkMode ? 18 : 2, boxShadow: '0 1px 3px rgba(0,0,0,0.1)', transition: 'left 0.2s ease-in-out' }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MetricsPage({ sales, onBack }: { sales: Sale[], onBack: () => void }) {
+  const activeSales = sales.filter(s => s.status === 'active');
+  const totalFinanced = activeSales.reduce((acc, s) => acc + s.financedAmount, 0);
+  const totalRemaining = activeSales.reduce((acc, s) => acc + s.remainingBalance, 0);
+  const totalCollected = totalFinanced - totalRemaining;
+
+  return (
+    <div className="fade-in">
+      <div style={{ display: "flex", alignItems: "center", marginBottom: 24, gap: 12 }}>
+        <button onClick={onBack} className="icon-btn">
+          <IconChevronLeft />
+        </button>
+        <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--primary)", margin: 0 }}>Métricas de Negocio</h2>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12, marginBottom: 24 }}>
+        <div className="card" style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 16 }}>
+          <span className="card-subtitle" style={{ fontSize: 10 }}>DINERO TOTAL EN CALLE (ACTIVO)</span>
+          <div className="card-val" style={{ fontSize: 24, marginTop: 4, color: 'var(--accent)' }}>
+            <span style={{ fontSize: 16 }}>$</span>{totalRemaining.toFixed(2)}
+          </div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div className="card" style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 16 }}>
+            <span className="card-subtitle" style={{ fontSize: 10 }}>YA RECAUDADO</span>
+            <div className="card-val" style={{ fontSize: 18, marginTop: 4 }}>
+              <span style={{ fontSize: 14 }}>$</span>{totalCollected.toFixed(2)}
+            </div>
+          </div>
+          <div className="card" style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 16 }}>
+            <span className="card-subtitle" style={{ fontSize: 10 }}>VENTAS ACTIVAS</span>
+            <div className="card-val" style={{ fontSize: 18, marginTop: 4 }}>
+              {activeSales.length}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="section-header">
+        <h3>Proyección de Cobros</h3>
+      </div>
+      <div className="card">
+        <div className="card-body" style={{ textAlign: 'center', padding: '20px 0', opacity: 0.6 }}>
+          <IconBarChart size={48} color="var(--slate-300)" />
+          <p style={{ marginTop: 12, fontSize: 12 }}>Las proyecciones gráficas estarán disponibles cuando haya suficientes datos históricos.</p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1149,23 +1557,19 @@ function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => voi
     setLoading(true);
     setErrorMsg(null);
     try {
-      const response = await axios.post('/api/auth/login', { pin: currentPin });
-      if (response.status === 200) {
-        onLogin(true, response.data.user);
+      const response = await verifyUserPin(currentPin);
+      if (response.success) {
+        onLogin(true, response.user);
       } else {
         setError(true);
-        setErrorMsg(response.data.message || 'PIN incorrecto');
+        setErrorMsg(response.error || 'PIN incorrecto');
         setPin("");
         setTimeout(() => setError(false), 1000);
       }
     } catch (e: any) {
       console.error('Error en verifyPin:', e);
       setError(true);
-      if (e.response && e.response.data && e.response.data.message) {
-        setErrorMsg(e.response.data.message);
-      } else {
-        setErrorMsg('Error de red o servidor');
-      }
+      setErrorMsg('Error de red o servidor');
     } finally {
       setLoading(false);
     }
@@ -1211,7 +1615,7 @@ function LoginView({ onLogin }: { onLogin: (isAdmin: boolean, user?: any) => voi
 
 /* ─── Main App ─────────────────────────────────────────── */
 
-type TabId = "home" | "clients" | "products" | "payments" | "profile";
+type TabId = "home" | "clients" | "products" | "payments" | "profile" | "metrics" | "settings";
 
 export default function Home() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -1224,35 +1628,51 @@ export default function Home() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [rates, setRates] = useState<ExchangeRates | null>(null);
-  const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
-  const [clients, setClients] = useState<Client[]>(MOCK_CLIENTS);
-  const [sales, setSales] = useState<Sale[]>(MOCK_SALES);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [isDarkMode, setIsDarkMode] = useState(false);
 
   const refreshProducts = useCallback(() => {
-    getProducts().then(res => {
+    getProducts().then((res: any) => {
       if (res.success && res.data) setProducts(res.data);
     });
   }, []);
 
   const refreshClients = useCallback(() => {
-    getClients().then(res => {
+    getClients().then((res: any) => {
       if (res.success && res.data) setClients(res.data);
     });
   }, []);
 
   const refreshSales = useCallback(() => {
-    getSales().then(res => {
+    getSales().then((res: any) => {
       if (res.success && res.data) setSales(res.data);
     });
   }, []);
 
+  const refreshPayments = useCallback(() => {
+    getPayments().then((res: any) => {
+      if (res.success && res.data) setPayments(res.data);
+    });
+  }, []);
+
   useEffect(() => {
-    initDatabase().then(res => {
+    initDatabase().then((res: any) => {
       if (!res.success) console.error("Error init DB", res.error);
       refreshProducts();
       refreshClients();
       refreshSales();
+      refreshPayments();
     });
+
+    // Dark mode check
+    const savedDark = localStorage.getItem('ruchea_dark_mode');
+    if (savedDark === 'true') {
+      setIsDarkMode(true);
+      document.documentElement.classList.add('dark');
+    }
 
     // Cargar sesión existente
     getSession().then(res => {
@@ -1269,6 +1689,17 @@ export default function Home() {
 
     fetchExchangeRates().then(setRates).catch(console.error);
   }, [refreshProducts]);
+
+  const notifications = useMemo(() => {
+    return payments.filter(p => !p.isPaid && p.daysLate > 0).map(p => ({
+      id: "late-" + p.id,
+      title: "Cuota en Mora",
+      message: `El cliente ${p.client?.firstName} ${p.client?.lastName} tiene una cuota con ${p.daysLate} ${p.daysLate === 1 ? 'día' : 'días'} de retraso.`,
+      date: p.dueDate,
+      read: false,
+      type: "payment_overdue"
+    }));
+  }, [payments]);
 
   if (!isAuthenticated) {
     return (
@@ -1307,9 +1738,11 @@ export default function Home() {
     products: "Productos",
     payments: "Pagos",
     profile: "Perfil",
+    metrics: "Métricas",
+    settings: "Configuración",
   };
 
-  const unreadCount = MOCK_NOTIFICATIONS.filter(n => !n.read).length;
+  const unreadCount = notifications.filter((n: any) => !n.read).length;
 
   return (
     <div className="app-container">
@@ -1333,9 +1766,9 @@ export default function Home() {
 
       <main className="main-content">
         {showNotifications ? (
-          <NotificationView onBack={() => setShowNotifications(false)} />
+          <NotificationView notifications={notifications} onBack={() => setShowNotifications(false)} />
         ) : selectedSaleId ? (
-          <SaleDetailView saleId={selectedSaleId} rates={rates} mode={displayMode} onBack={() => setSelectedSaleId(null)} />
+          <SaleDetailView saleId={selectedSaleId} rates={rates} mode={displayMode} onBack={() => setSelectedSaleId(null)} onRefresh={() => { refreshSales(); refreshPayments(); }} />
         ) : formView === "product_add" ? (
           <ProductFormView onBack={() => setFormView("none")} onSave={() => { setFormView("none"); refreshProducts(); }} />
         ) : formView === "product_edit" ? (
@@ -1354,6 +1787,7 @@ export default function Home() {
                 clients={clients}
                 products={products}
                 sales={sales}
+                payments={payments}
                 rates={rates}
                 mode={displayMode}
                 onSelectSale={handleSelectSale}
@@ -1361,17 +1795,30 @@ export default function Home() {
                 onAddSale={() => setFormView("sale_add")}
                 onAddClient={() => setFormView("client_add")}
                 onAddProduct={() => setFormView("product_add")}
+                onNavigateToMetrics={() => setActiveTab("metrics")}
               />
             )}
-            {activeTab === "clients" && <ClientsPage clients={clients} rates={rates} mode={displayMode} onSelectSale={handleSelectSale} onAddClient={() => setFormView("client_add")} onEditClient={(c) => { setEditingClient(c); setFormView("client_edit"); }} />}
+            {activeTab === "clients" && <ClientsPage clients={clients} sales={sales} rates={rates} mode={displayMode} onSelectSale={handleSelectSale} onAddClient={() => setFormView("client_add")} onEditClient={(c) => { setEditingClient(c); setFormView("client_edit"); }} />}
             {activeTab === "products" && <ProductsPage products={products} rates={rates} mode={displayMode} onAddProduct={() => setFormView("product_add")} onEditProduct={(p) => { setEditingProduct(p); setFormView("product_edit"); }} />}
-            {activeTab === "payments" && <PaymentsPage rates={rates} mode={displayMode} />}
+            {activeTab === "payments" && <PaymentsPage payments={payments} sales={sales} rates={rates} mode={displayMode} onSelectSale={handleSelectSale} />}
+            {activeTab === "metrics" && <MetricsPage sales={sales} onBack={() => setActiveTab("profile")} />}
+            {activeTab === "settings" && <SettingsPage mode={displayMode} setMode={setDisplayMode} rates={rates} isDarkMode={isDarkMode} toggleDarkMode={() => {
+              const newVal = !isDarkMode;
+              setIsDarkMode(newVal);
+              if (newVal) document.documentElement.classList.add('dark');
+              else document.documentElement.classList.remove('dark');
+              localStorage.setItem('ruchea_dark_mode', String(newVal));
+            }} onBack={() => setActiveTab("profile")} />}
             {activeTab === "profile" && (
               <ProfilePage
                 user={currentUser}
+                clients={clients}
+                payments={payments}
                 rates={rates}
                 mode={displayMode}
                 onNavigateToProducts={() => setActiveTab("products")}
+                onNavigateToMetrics={() => setActiveTab("metrics")}
+                onNavigateToSettings={() => setActiveTab("settings")}
                 onLogout={async () => {
                   await logoutAction();
                   setIsAuthenticated(false);

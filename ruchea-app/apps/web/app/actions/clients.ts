@@ -5,8 +5,8 @@ import { Client, CreateClientDto } from '@/app/types';
 import { revalidatePath } from 'next/cache';
 
 export async function getClients() {
-    try {
-        const clients = await sql`
+  try {
+    const clients = await sql`
       SELECT 
         id::text, 
         first_name as "firstName", 
@@ -23,26 +23,26 @@ export async function getClients() {
       ORDER BY created_at DESC
     `;
 
-        // En una app real, aquí calcularíamos activeSales y totalPurchased
-        // Por ahora devolvemos los datos básicos mapeados a la interfaz
-        const clientsRows = Array.isArray(clients) ? clients : (Array.isArray((clients as any).rows) ? (clients as any).rows : []);
-        const mappedClients = clientsRows.map((c: any) => ({
-          ...c,
-          initials: ((c.firstName && c.firstName[0]) || "") + ((c.lastName && c.lastName[0]) || ""),
-          activeSales: 0,
-          totalPurchased: 0
-        }));
+    // En una app real, aquí calcularíamos activeSales y totalPurchased
+    // Por ahora devolvemos los datos básicos mapeados a la interfaz
+    const clientsRows = Array.isArray(clients) ? clients : (Array.isArray((clients as any).rows) ? (clients as any).rows : []);
+    const mappedClients = clientsRows.map((c: any) => ({
+      ...c,
+      initials: ((c.firstName && c.firstName[0]) || "") + ((c.lastName && c.lastName[0]) || ""),
+      activeSales: 0,
+      totalPurchased: 0
+    }));
 
-        return { success: true, data: mappedClients as Client[] };
-    } catch (error) {
-        console.error('Error fetching clients:', error);
-        return { success: false, error: 'Failed to fetch clients' };
-    }
+    return { success: true, data: mappedClients as Client[] };
+  } catch (error) {
+    console.error('Error fetching clients:', error);
+    return { success: false, error: 'Failed to fetch clients' };
+  }
 }
 
 export async function createClient(data: CreateClientDto) {
-    try {
-        const result = await sql`
+  try {
+    const result = await sql`
       INSERT INTO clients (
         first_name, last_name, phone, email, address, cedula, notes
       ) VALUES (
@@ -57,18 +57,18 @@ export async function createClient(data: CreateClientDto) {
       RETURNING id::text
     `;
 
-        revalidatePath('/');
-        const resultRows = Array.isArray(result) ? result : (Array.isArray((result as any).rows) ? (result as any).rows : []);
-        return { success: true, id: resultRows[0]?.id || "" };
-    } catch (error) {
-        console.error('Error creating client:', error);
-        return { success: false, error: 'Failed to create client' };
-    }
+    revalidatePath('/');
+    const resultRows = Array.isArray(result) ? result : (Array.isArray((result as any).rows) ? (result as any).rows : []);
+    return { success: true, id: resultRows[0]?.id || "" };
+  } catch (error) {
+    console.error('Error creating client:', error);
+    return { success: false, error: 'Failed to create client' };
+  }
 }
 
 export async function updateClient(id: string, data: Partial<CreateClientDto>) {
-    try {
-        await sql`
+  try {
+    await sql`
       UPDATE clients SET
         first_name = COALESCE(${data.firstName}, first_name),
         last_name = COALESCE(${data.lastName}, last_name),
@@ -81,10 +81,21 @@ export async function updateClient(id: string, data: Partial<CreateClientDto>) {
       WHERE id = ${id}
     `;
 
-        revalidatePath('/');
-        return { success: true };
-    } catch (error) {
-        console.error('Error updating client:', error);
-        return { success: false, error: 'Failed to update client' };
-    }
+    revalidatePath('/');
+    return { success: true };
+  } catch (error) {
+    console.error('Error updating client:', error);
+    return { success: false, error: 'Failed to update client' };
+  }
+}
+
+export async function deleteClient(id: string) {
+  try {
+    await sql`DELETE FROM clients WHERE id = ${id}`;
+    revalidatePath('/');
+    return { success: true };
+  } catch (error) {
+    console.error('Error deleting client:', error);
+    return { success: false, error: 'Failed to delete client. Check if has associated sales.' };
+  }
 }
