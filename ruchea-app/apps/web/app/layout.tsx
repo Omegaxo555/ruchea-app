@@ -5,7 +5,19 @@ export const metadata: Metadata = {
   title: "RUCHEA - Gestión de Cuotas",
   description:
     "Administra tus ventas de electrodomésticos por cuotas de manera fácil y eficiente.",
-  // Next.js detectará automáticamente icon.png y apple-icon.png en la carpeta app/
+  icons: {
+    icon: "/icon.png",
+    apple: "/apple-icon.png",
+  },
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "RUCHEA",
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
 export const viewport: Viewport = {
