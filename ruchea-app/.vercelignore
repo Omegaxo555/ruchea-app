@@ -1,0 +1,18 @@
+# Exclude all build artifacts and redundant dependencies in monorepo
+node_modules
+**/node_modules
+.next
+**/.next
+.turbo
+**/.turbo
+build
+dist
+out
+.vercel
+
+# Local environment files
+.env*.local
+
+# Version control
+.git
+.github
