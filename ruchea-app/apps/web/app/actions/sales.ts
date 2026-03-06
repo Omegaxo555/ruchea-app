@@ -187,6 +187,78 @@ export async function getSales() {
     }
 }
 
+export async function getClientPurchases(clientId: string) {
+    try {
+        const sales = await sql`
+            SELECT 
+                s.id::text,
+                s.client_id::text as "clientId",
+                s.product_id::text as "productId",
+                s.total_amount::float as "totalAmount",
+                s.down_payment::float as "downPayment",
+                s.financed_amount::float as "financedAmount",
+                s.installments,
+                s.installment_amount::float as "installmentAmount",
+                s.paid_installments as "paidInstallments",
+                s.remaining_balance::float as "remainingBalance",
+                s.start_date::text as "startDate",
+                s.next_due_date::text as "nextDueDate",
+                s.status,
+                s.created_at::text as "createdAt",
+                c.first_name as "clientFirstName",
+                c.last_name as "clientLastName",
+                c.status as "clientStatus",
+                p.name as "productName",
+                p.price::float as "productPrice",
+                p.emoji as "productEmoji",
+                p.description as "productDescription",
+                (SELECT COUNT(*) FROM payments WHERE sale_id = s.id AND is_paid = false AND due_date < CURRENT_DATE) as "lateCount"
+            FROM sales s
+            JOIN clients c ON s.client_id = c.id
+            JOIN products p ON s.product_id = p.id
+            WHERE s.client_id = ${clientId}
+            ORDER BY s.created_at DESC
+        ` as any[];
+
+        const mappedSales = sales.map((r: any) => ({
+            id: r.id,
+            clientId: r.clientId,
+            productId: r.productId,
+            totalAmount: r.totalAmount,
+            downPayment: r.downPayment,
+            financedAmount: r.financedAmount,
+            installments: r.installments,
+            installmentAmount: r.installmentAmount,
+            paidInstallments: r.paidInstallments,
+            remainingBalance: r.remainingBalance,
+            startDate: r.startDate,
+            nextDueDate: r.nextDueDate,
+            status: r.status,
+            lateCount: parseInt(r.lateCount || 0),
+            createdAt: r.createdAt,
+            client: {
+                id: r.clientId,
+                firstName: r.clientFirstName,
+                lastName: r.clientLastName,
+                initials: (r.clientFirstName[0] || "") + (r.clientLastName[0] || ""),
+                status: r.clientStatus
+            } as any,
+            product: {
+                id: r.productId,
+                name: r.productName,
+                price: r.productPrice,
+                emoji: r.productEmoji,
+                description: r.productDescription
+            } as any
+        }));
+
+        return { success: true, data: mappedSales as unknown as Sale[] };
+    } catch (error) {
+        console.error('Error fetching client purchases:', error);
+        return { success: false, error: 'Error al obtener tus compras' };
+    }
+}
+
 export async function getSaleDetails(saleId: string) {
     try {
         const sales = await sql`

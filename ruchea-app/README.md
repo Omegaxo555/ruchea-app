@@ -1,135 +1,96 @@
-# Turborepo starter
+# RUCHEA - Sistema de Gestión de Ventas y Cobranzas
 
-This Turborepo starter is maintained by the Turborepo core team.
+RUCHEA es una aplicación web moderna diseñada para la gestión eficiente de ventas a crédito (financiamientos), control de inventario de productos y seguimiento detallado de cobranzas. Construida con tecnologías de vanguardia, ofrece una experiencia de usuario premium con un enfoque en la simplicidad y el control financiero.
 
-## Using this example
+## 🚀 Tecnologías Principales
 
-Run the following command:
+- **Frontend**: [Next.js 16 (App Router)](https://nextjs.org/) con React 19.
+- **Estilos**: Tailwind CSS 4 con arquitectura táctil y estética "Glassmorphism".
+- **Backend**: Next.js Server Actions para una comunicación segura y rápida entre cliente y servidor.
+- **Base de Datos**: [Neon Serverless Postgres](https://neon.tech/) para almacenamiento relacional escalable.
+- **Runtime**: [Bun](https://bun.sh/) para un rendimiento óptimo en desarrollo y ejecución.
+- **Monorepo**: Gestionado con [Turbo](https://turbo.build/repo).
 
-```sh
-npx create-turbo@latest
-```
+---
 
-## What's inside?
+## 🏗️ Estructura del Proyecto
 
-This Turborepo includes the following packages/apps:
+El proyecto sigue una arquitectura modular y limpia para facilitar el mantenimiento:
 
-### Apps and Packages
+- `apps/web`: Contiene la aplicación principal de Next.js.
+  - `app/actions/`: Lógica de servidor (Server Actions) para Auth, Clientes, Productos y Ventas.
+  - `components/views/`: Vistas modulares de la aplicación (Home, Clientes, Catálogo, Métricas, etc.).
+  - `components/Icons.tsx`: Biblioteca centralizada de iconos SVG.
+  - `components/SharedComponents.tsx`: Componentes reutilizables (Barras de progreso, valores monetarios).
+- `packages/`: Configuraciones compartidas de ESLint y TypeScript.
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `eslint-config-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
+---
 
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
+## 🔐 Lógica de Negocio y Métodos Importantes
 
-### Utilities
+### Backend (Server Actions)
 
-This Turborepo has some additional tools already setup for you:
+#### 1. Gestión de Ventas (`sales.ts`)
+- **`createSale(data: CreateSaleDto)`**: Es el núcleo financiero de la app. Recibe los datos de la venta, calcula automáticamente el monto financiado y genera todo el cronograma de cuotas (payments) basado en la frecuencia seleccionada (semanal, quincenal o mensual).
+- **`togglePaymentStatus(paymentId, isPaid)`**: No solo marca una cuota como pagada; también recalcula en tiempo real el saldo restante de la venta (`remaining_balance`), el número de cuotas pagadas y actualiza el estado del contrato a 'completed' si el pago es total.
+- **`getSaleDetails(saleId)`**: Obtiene la información completa de un contrato, incluyendo la ganancia proyectada vs. la ganancia tomada hasta el momento.
 
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
+#### 2. Autenticación y Sistema (`auth.ts`)
+- **`verifyUserPin(pin)`**: Sistema de acceso simple y seguro mediante PIN de 6 dígitos. Gestiona sesiones seguras mediante cookies HTTP-only.
+- **`initDatabase()`**: Método encargado de la creación automática del esquema de la base de datos (tablas de usuarios, clientes, productos, ventas y pagos) al iniciar la aplicación.
 
-### Build
+#### 3. Clientes y Productos (`clients.ts`, `products.ts`)
+- Métodos CRUD completos para gestionar el catálogo de productos (con soporte para categorías y emojis) y la base de datos de clientes (incluyendo validación de cédulas y estados de mora).
 
-To build all apps and packages, run the following command:
+---
 
-```
-cd my-turborepo
+### Frontend (User Interface)
 
-# With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended)
-turbo build
+#### 1. Visualización de Divisas
+- **`CurrencyValue`**: Un componente inteligente que muestra montos en Dólares ($) o Bolívares (VES) utilizando tasas de cambio dinámicas (BCV o Paralelo).
 
-# Without [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation), use your package manager
-npx turbo build
-yarn dlx turbo build
-pnpm exec turbo build
-```
+#### 2. Seguimiento de Pagos
+- **`SegmentedProgressBar`**: Visualiza de forma gráfica el progreso de un contrato, diferenciando entre cuotas pagadas (verde), cuotas en mora (dorado) y cuotas pendientes (gris).
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+#### 3. Dashboard Interactivo
+- El `HomePage` integra métricas rápidas de clientes activos, cuotas pendientes y total recaudado, junto con un banner dinámico que resalta las cuotas vencidas que requieren atención inmediata.
 
-```
-# With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended)
-turbo build --filter=docs
+---
 
-# Without [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation), use your package manager
-npx turbo build --filter=docs
-yarn exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-```
+## 🛠️ Instalación y Desarrollo
 
-### Develop
+1. **Clonar el repositorio**:
+   ```bash
+   git clone <url-del-repo>
+   cd ruchea-app
+   ```
 
-To develop all apps and packages, run the following command:
+2. **Instalar dependencias**:
+   ```bash
+   bun install
+   ```
 
-```
-cd my-turborepo
+3. **Configurar variables de entorno**:
+   Crea un archivo `.env.local` en `apps/web/` con:
+   ```env
+   DATABASE_URL=tu_conexion_de_neon_postgres
+   ```
 
-# With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended)
-turbo dev
+4. **Ejecutar en desarrollo**:
+   ```bash
+   bun run dev
+   ```
 
-# Without [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation), use your package manager
-npx turbo dev
-yarn exec turbo dev
-pnpm exec turbo dev
-```
+5. **Acceso al sistema**:
+   El PIN por defecto para el administrador inicial es `010806`.
 
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+---
 
-```
-# With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended)
-turbo dev --filter=web
+## 📊 Métricas de Negocio
+La aplicación incluye una sección de métricas que permite al dueño del negocio visualizar:
+- **Dinero en la calle**: El saldo total pendiente por cobrar.
+- **Ganancia Tomada**: Basada en el costo de los productos vs. lo recaudado actualmente.
+- **Ganancia Proyectada**: El beneficio total esperado al finalizar los contratos.
 
-# Without [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation), use your package manager
-npx turbo dev --filter=web
-yarn exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-```
-cd my-turborepo
-
-# With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended)
-turbo login
-
-# Without [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation), use your package manager
-npx turbo login
-yarn exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-```
-# With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended)
-turbo link
-
-# Without [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation), use your package manager
-npx turbo link
-yarn exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+---
+*RUCHEA - Elevando el control financiero de tu negocio.*
