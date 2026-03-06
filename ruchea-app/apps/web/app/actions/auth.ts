@@ -2,6 +2,7 @@
 
 import { sql } from '@/app/lib/db';
 import { cookies } from 'next/headers';
+import { ensureActivityLogTable, logActivity } from './activity';
 
 export async function verifyUserPin(pin: string) {
   try {
@@ -21,6 +22,16 @@ export async function verifyUserPin(pin: string) {
         secure: process.env.NODE_ENV === 'production',
         maxAge: 60 * 60 * 24, // 1 día
         path: '/',
+      });
+
+      // Registrar login del admin
+      await logActivity({
+        actor: 'admin',
+        actorId: String(user.id),
+        actorName: user.nombre,
+        category: 'auth',
+        action: 'admin_login',
+        description: `${user.nombre} inició sesión en el panel administrativo`,
       });
 
       return { success: true, user };
@@ -144,6 +155,9 @@ export async function initDatabase() {
         VALUES ('Admin Ruchea', 'Socio Fundador • CEO', '010806')
       `;
     }
+
+    // Crear tabla de logs de actividad
+    await ensureActivityLogTable();
 
     return { success: true };
   } catch (error) {

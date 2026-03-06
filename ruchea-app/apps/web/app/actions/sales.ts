@@ -3,6 +3,7 @@
 import { sql } from '@/app/lib/db';
 import { CreateSaleDto, Sale, Payment } from '@/app/types';
 import { revalidatePath } from 'next/cache';
+import { logActivity } from './activity';
 
 export async function createSale(data: CreateSaleDto) {
     try {
@@ -87,6 +88,25 @@ export async function createSale(data: CreateSaleDto) {
         }
 
         revalidatePath('/');
+
+        // Registrar actividad de nueva venta
+        try {
+            const clientInfo = await sql`SELECT first_name, last_name FROM clients WHERE id = ${data.clientId}` as any[];
+            const productInfo = await sql`SELECT name FROM products WHERE id = ${data.productId}` as any[];
+            const clientName = clientInfo[0] ? `${clientInfo[0].first_name} ${clientInfo[0].last_name}` : 'Cliente';
+            const productName = productInfo[0]?.name || 'Producto';
+            await logActivity({
+                actor: 'admin',
+                actorName: 'Admin',
+                category: 'sale',
+                action: 'sale_created',
+                description: `Nueva venta creada: ${productName} para ${clientName} por $${totalAmount.toFixed(2)} (${installmentsCount} cuotas)`,
+                entityId: saleId,
+                entityType: 'sale',
+                metadata: { totalAmount, financedAmount, installments: installmentsCount, clientId: data.clientId },
+            });
+        } catch (_) { /* non-critical */ }
+
         return { success: true, id: saleId };
     } catch (error: any) {
         console.error('Error creating sale:', error);
@@ -141,6 +161,9 @@ export async function getSales() {
                 c.status as "clientStatus",
                 p.name as "productName",
                 p.price::float as "productPrice",
+                p.cost_price::float as "productCostPrice",
+                p.category as "productCategory",
+                p.emoji as "productEmoji",
                 (SELECT COUNT(*) FROM payments WHERE sale_id = s.id AND is_paid = false AND due_date < CURRENT_DATE) as "lateCount"
             FROM sales s
             JOIN clients c ON s.client_id = c.id
@@ -176,7 +199,10 @@ export async function getSales() {
             product: {
                 id: r.productId,
                 name: r.productName,
-                price: r.productPrice
+                price: r.productPrice,
+                costPrice: r.productCostPrice,
+                category: r.productCategory,
+                emoji: r.productEmoji,
             } as any
         }));
 
@@ -428,8 +454,32 @@ export async function getPayments() {
 
 export async function deleteSale(id: string) {
     try {
+        // Get sale info before deleting for the log
+        const saleInfo = await sql`
+            SELECT s.total_amount::float as amount, c.first_name, c.last_name, p.name as product_name
+            FROM sales s
+            JOIN clients c ON s.client_id = c.id
+            JOIN products p ON s.product_id = p.id
+            WHERE s.id = ${id}
+        ` as any[];
+
         await sql`DELETE FROM payments WHERE sale_id = ${id}`;
         await sql`DELETE FROM sales WHERE id = ${id}`;
+
+        // Log deletion
+        if (saleInfo[0]) {
+            const s = saleInfo[0];
+            await logActivity({
+                actor: 'admin',
+                actorName: 'Admin',
+                category: 'sale',
+                action: 'sale_deleted',
+                description: `Venta eliminada: ${s.product_name} de ${s.first_name} ${s.last_name} ($${Number(s.amount).toFixed(2)})`,
+                entityId: id,
+                entityType: 'sale',
+            });
+        }
+
         revalidatePath('/');
         return { success: true };
     } catch (error) {
@@ -477,10 +527,86 @@ export async function togglePaymentStatus(paymentId: string, isPaid: boolean) {
             WHERE id = ${saleId}
         `;
 
+        // Auto-update client status based on their overdue payments
+        await updateClientStatus(saleId);
+
+        // Log payment action
+        try {
+            const payInfo = await sql`
+                SELECT p.amount::float, p.installment_number,
+                       c.first_name, c.last_name, c.id::text as client_id
+                FROM payments p
+                JOIN sales s ON p.sale_id = s.id
+                JOIN clients c ON s.client_id = c.id
+                WHERE p.id = ${paymentId}
+            ` as any[];
+            if (payInfo[0]) {
+                const pi = payInfo[0];
+                await logActivity({
+                    actor: 'admin',
+                    actorName: 'Admin',
+                    category: 'payment',
+                    action: isPaid ? 'payment_marked_paid' : 'payment_marked_unpaid',
+                    description: `Cuota #${pi.installment_number} ${isPaid ? 'marcada como PAGADA' : 'revertida a PENDIENTE'} — ${pi.first_name} ${pi.last_name} ($${Number(pi.amount).toFixed(2)})`,
+                    entityId: paymentId,
+                    entityType: 'payment',
+                    metadata: { saleId, clientId: pi.client_id, amount: pi.amount, isPaid },
+                });
+            }
+        } catch (_) { /* non-critical */ }
+
         revalidatePath('/');
         return { success: true };
     } catch (error) {
         console.error('Error toggling payment status:', error);
         return { success: false, error: 'Failed to update payment' };
+    }
+}
+
+// ─── Auto-update client status based on overdue payments ──────────────────────
+async function updateClientStatus(saleId: string) {
+    try {
+        // Get the clientId from the sale
+        const saleRes = await sql`SELECT client_id FROM sales WHERE id = ${saleId}` as any[];
+        if (!saleRes[0]) return;
+        const clientId = saleRes[0].client_id;
+
+        // Check all sales for this client
+        const allSales = await sql`
+            SELECT status FROM sales WHERE client_id = ${clientId}
+        ` as any[];
+
+        // Count overdue payments across all client sales
+        const overdueRes = await sql`
+            SELECT COUNT(*) as count
+            FROM payments p
+            JOIN sales s ON p.sale_id = s.id
+            WHERE s.client_id = ${clientId}
+              AND p.is_paid = false
+              AND p.due_date < CURRENT_DATE
+        ` as any[];
+
+        const overdueCount = parseInt(overdueRes[0]?.count || '0');
+
+        // All sales completed?
+        const allCompleted = allSales.length > 0 && allSales.every((s: any) => s.status === 'completed');
+
+        let newStatus: string;
+        if (allCompleted) {
+            newStatus = 'completed';
+        } else if (overdueCount >= 3) {
+            newStatus = 'late';
+        } else if (overdueCount >= 1) {
+            newStatus = 'warning';
+        } else {
+            newStatus = 'on-time';
+        }
+
+        await sql`
+            UPDATE clients SET status = ${newStatus}, updated_at = NOW()
+            WHERE id = ${clientId}
+        `;
+    } catch (err) {
+        console.error('[updateClientStatus] error:', err);
     }
 }

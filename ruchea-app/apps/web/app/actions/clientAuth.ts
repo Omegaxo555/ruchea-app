@@ -4,6 +4,7 @@ import { sql } from '@/app/lib/db';
 import { cookies } from 'next/headers';
 import { Client, CreateClientDto } from '@/app/types';
 import { revalidatePath } from 'next/cache';
+import { logActivity } from './activity';
 
 export async function loginClient(cedula: string) {
     try {
@@ -37,6 +38,19 @@ export async function loginClient(cedula: string) {
                 secure: process.env.NODE_ENV === 'production',
                 maxAge: 60 * 60 * 24 * 7, // 7 días
                 path: '/',
+            });
+
+            // Registrar acceso del cliente al portal
+            await logActivity({
+                actor: 'client',
+                actorId: String(client.id),
+                actorName: `${client.firstName} ${client.lastName}`,
+                category: 'auth',
+                action: 'client_login',
+                description: `${client.firstName} ${client.lastName} accedió a su portal de cliente`,
+                entityId: String(client.id),
+                entityType: 'client',
+                metadata: { cedula: client.cedula },
             });
 
             return { success: true, client };

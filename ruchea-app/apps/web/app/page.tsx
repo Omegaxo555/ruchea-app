@@ -9,6 +9,7 @@ import { initDatabase, getSession, logoutAction } from "@/app/actions/auth";
 import { getProducts } from "@/app/actions/products";
 import { getClients } from "@/app/actions/clients";
 import { getSales, getPayments } from "@/app/actions/sales";
+import { getActivitySummary } from "@/app/actions/activity";
 
 // Components
 import { IconHome, IconUsers, IconBell, IconPlus, IconPackage, IconBarChart } from "@/components/Icons";
@@ -54,6 +55,7 @@ function HomeApp() {
   const [showLogin, setShowLogin] = useState(false);
   const [showClientLogin, setShowClientLogin] = useState(false);
   const [isSessionLoading, setIsSessionLoading] = useState(true);
+  const [activitySummary, setActivitySummary] = useState<any>(null);
 
   const handleToggleDarkMode = useCallback(() => {
     const newVal = !isDarkMode;
@@ -94,6 +96,10 @@ function HomeApp() {
       refreshClients();
       refreshSales();
       refreshPayments();
+      // Load activity summary for metrics
+      getActivitySummary().then(res => {
+        if (res.success) setActivitySummary(res.data);
+      });
     });
 
     // Dark mode check
@@ -316,7 +322,7 @@ function HomeApp() {
             {activeTab === "clients" && <ClientsPage clients={clients} sales={sales} rates={rates} mode={displayMode} onSelectSale={handleSelectSale} onAddClient={() => setFormView("client_add")} onEditClient={(c) => { setEditingClient(c); setFormView("client_edit"); }} />}
             {activeTab === "products" && <ProductsPage products={products} rates={rates} mode={displayMode} onAddProduct={() => setFormView("product_add")} onEditProduct={(p) => { setEditingProduct(p); setFormView("product_edit"); }} />}
             {activeTab === "payments" && <PaymentsPage payments={payments} sales={sales} rates={rates} mode={displayMode} onSelectSale={handleSelectSale} />}
-            {activeTab === "metrics" && <MetricsPage sales={sales} onBack={() => setActiveTab("profile")} />}
+            {activeTab === "metrics" && <MetricsPage sales={sales} payments={payments} clients={clients} rates={rates} mode={displayMode} /*activitySummary={activitySummary}*/ onBack={() => setActiveTab("profile")} />}
             {activeTab === "settings" && <SettingsPage mode={displayMode} setMode={setDisplayMode} rates={rates} isDarkMode={isDarkMode} toggleDarkMode={() => {
               const newVal = !isDarkMode;
               setIsDarkMode(newVal);
